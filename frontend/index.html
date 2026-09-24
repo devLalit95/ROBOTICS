@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Scholarship Eligibility Assistant</title>
+    
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Tailwind Config for Design System -->
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              background: '#F7F8FA',
+              surface: '#FFFFFF',
+              'surface-elevated': '#FFFFFF',
+              'surface-sunken': '#EEF1F5',
+              'text-primary': '#101826',
+              'text-secondary': '#33415A',
+              'text-muted': '#5C6B85',
+              'text-inverse': '#FFFFFF',
+              'text-link': '#1D5787',
+              border: '#DEE3EB',
+              'border-strong': '#C3CBD9',
+              primary: {
+                DEFAULT: '#1D5787',
+                hover: '#14416B',
+                active: '#0F3557',
+                tint: '#E3EDF5',
+                disabled: '#A9C0D4',
+              },
+              ai: {
+                DEFAULT: '#2F7A6F',
+                tint: '#E1F0EC',
+              },
+              success: {
+                DEFAULT: '#2E7D4F',
+                tint: '#E3F3E9',
+              },
+              warning: {
+                DEFAULT: '#B4741E',
+                tint: '#F7ECD9',
+              },
+              error: {
+                DEFAULT: '#C1432E',
+                tint: '#FAE7E3',
+              },
+              info: {
+                DEFAULT: '#2A72B5',
+                tint: '#E5EFF8',
+              },
+            },
+            fontFamily: {
+              base: ['Inter', 'sans-serif'],
+            },
+            fontSize: {
+              display: '2.5rem',
+              h1: '2rem',
+              h2: '1.5rem',
+              h3: '1.25rem',
+              h4: '1.0625rem',
+              'body-lg': '1rem',
+              body: '0.9375rem',
+              'body-sm': '0.8125rem',
+              caption: '0.75rem',
+              label: '0.8125rem',
+              button: '0.9375rem',
+            },
+            spacing: {
+              '1': '4px',
+              '2': '8px',
+              '3': '12px',
+              '4': '16px',
+              '5': '20px',
+              '6': '24px',
+              '8': '32px',
+              '10': '40px',
+              '12': '48px',
+              '16': '64px',
+              '20': '80px',
+              '24': '96px',
+            },
+            borderRadius: {
+              sm: '4px',
+              md: '8px',
+              lg: '12px',
+              xl: '16px',
+              pill: '999px',
+            },
+            boxShadow: {
+              sm: '0 1px 2px rgba(16, 24, 38, 0.06)',
+              md: '0 4px 12px rgba(16, 24, 38, 0.08)',
+              lg: '0 12px 32px rgba(16, 24, 38, 0.12)',
+            },
+            transitionDuration: {
+              fast: '120ms',
+              normal: '200ms',
+              slow: '300ms',
+            },
+          },
+        },
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
