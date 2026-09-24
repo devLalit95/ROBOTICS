@@ -103,10 +103,9 @@ class SecurityTest {
     @Test
     void testRefreshTokenWithInvalidToken() throws Exception {
         mockMvc.perform(post("/api/auth/refresh")
-                        .header("Authorization", "Bearer " + validToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"invalid.token.here\"}"))
-                .andExpect(status().isInternalServerError());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -123,7 +122,7 @@ class SecurityTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/auth/logout"))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -132,7 +131,7 @@ class SecurityTest {
         mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized());
 
-        // /api/auth/refresh should require authentication
+        // Refresh uses the refresh token as its credential; an invalid value is rejected.
         mockMvc.perform(post("/api/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"some-token\"}"))

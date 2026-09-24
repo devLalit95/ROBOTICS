@@ -190,41 +190,41 @@ p {
 
 /* Custom Button Styles */
 .btn-primary {
-  background: #1D5787;
-  color: #FFFFFF;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
   height: 40px;
   padding: 0 16px;
-  border-radius: 8px;
-  font-weight: 600;
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-semibold);
   border: none;
   transition: background 120ms ease;
 }
 
 .btn-primary:hover {
-  background: #14416B;
+  background: var(--color-primary-hover);
 }
 
 .btn-primary:active {
-  background: #0F3557;
+  background: var(--color-primary-active);
 }
 
 .btn-primary:focus-visible {
-  outline: 2px solid #1D5787;
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
 .btn-primary:disabled {
-  background: #A9C0D4;
+  background: var(--color-primary-disabled);
   cursor: not-allowed;
 }
 
 .btn-secondary {
-  background: #EEF1F5;
-  color: #101826;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-primary);
   height: 40px;
   padding: 0 16px;
-  border-radius: 8px;
-  font-weight: 600;
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-semibold);
   border: none;
   transition: background 120ms ease;
 }
@@ -235,78 +235,78 @@ p {
 
 .btn-outline {
   background: transparent;
-  color: #1D5787;
+  color: var(--color-primary);
   height: 40px;
   padding: 0 16px;
-  border-radius: 8px;
-  font-weight: 600;
-  border: 1px solid #1D5787;
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-semibold);
+  border: 1px solid var(--color-primary);
   transition: all 120ms ease;
 }
 
 .btn-outline:hover {
-  background: #E3EDF5;
+  background: var(--color-primary-tint);
 }
 
 .btn-ghost {
   background: transparent;
-  color: #33415A;
+  color: var(--color-text-secondary);
   height: 40px;
   padding: 0 16px;
-  border-radius: 8px;
-  font-weight: 600;
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-semibold);
   border: none;
   transition: background 120ms ease;
 }
 
 .btn-ghost:hover {
-  background: #EEF1F5;
+  background: var(--color-surface-sunken);
 }
 
 /* Input Styles */
 .input {
   height: 40px;
   padding: 0 12px;
-  border: 1px solid #DEE3EB;
-  border-radius: 4px;
-  background: #FFFFFF;
-  font-size: 0.9375rem;
-  color: #101826;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
   transition: border-color 120ms ease;
   width: 100%;
 }
 
 .input:focus {
-  border-color: #1D5787;
+  border-color: var(--color-primary);
   outline: none;
 }
 
 .input.is-error {
-  border-color: #C1432E;
+  border-color: var(--color-error);
 }
 
 .input:disabled {
-  background: #EEF1F5;
-  color: #5C6B85;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
   cursor: not-allowed;
 }
 
 .input::placeholder {
-  color: #5C6B85;
+  color: var(--color-text-muted);
 }
 
 /* Card Styles */
 .card {
-  background: #FFFFFF;
-  border: 1px solid #DEE3EB;
-  border-radius: 8px;
-  padding: 24px;
-  box-shadow: 0 1px 2px rgba(16, 24, 38, 0.06);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-sm);
 }
 
 .card--interactive:hover {
-  box-shadow: 0 4px 12px rgba(16, 24, 38, 0.08);
-  border-color: #C3CBD9;
+  box-shadow: var(--shadow-md);
+  border-color: var(--color-border-strong);
 }
 
 /* Status Badge */
@@ -383,29 +383,29 @@ p {
 
 /* Error States */
 .error-message {
-  color: #C1432E;
-  font-size: 0.8125rem;
-  margin-top: 4px;
+  color: var(--color-error);
+  font-size: var(--font-size-body-sm);
+  margin-top: var(--space-1);
 }
 
 /* Helper Text */
 .helper-text {
-  color: #5C6B85;
-  font-size: 0.75rem;
-  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  margin-top: var(--space-1);
 }
 
 /* Form Label */
 .form-label {
   display: block;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  margin-bottom: 8px;
-  color: #101826;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
+  margin-bottom: var(--space-2);
+  color: var(--color-text-primary);
 }
 
 .form-label .required {
-  color: #C1432E;
+  color: var(--color-error);
   margin-left: 2px;
 }
 

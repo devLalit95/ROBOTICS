@@ -6,11 +6,14 @@ import com.scholarship.backend.dto.RegisterRequest;
 import com.scholarship.backend.dto.UserResponse;
 import com.scholarship.backend.entity.RefreshToken;
 import com.scholarship.backend.entity.User;
+import com.scholarship.backend.exception.BadRequestException;
+import com.scholarship.backend.exception.UnauthorizedException;
 import com.scholarship.backend.repository.UserRepository;
 import com.scholarship.backend.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +29,7 @@ public class AuthenticationService {
 
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already registered");
+            throw new BadRequestException("Email already registered");
         }
 
         User user = User.builder()
@@ -52,15 +55,20 @@ public class AuthenticationService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        request.getEmail(),
-                        request.getPassword()
-                )
-        );
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            request.getEmail(),
+                            request.getPassword()
+                    )
+            );
+        } catch (AuthenticationException ex) {
+            // Deliberately use the same response for an unknown user and a bad password.
+            throw new UnauthorizedException("Invalid email or password");
+        }
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
 
         String jwtToken = jwtService.generateToken(user);
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
@@ -78,7 +86,7 @@ public class AuthenticationService {
         String username = jwtService.extractUsername(newAccessToken);
         
         User user = userRepository.findByEmail(username)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new UnauthorizedException("User not found"));
 
         return AuthResponse.builder()
                 .token(newAccessToken)
@@ -86,5 +94,10 @@ public class AuthenticationService {
                 .message("Token refreshed successfully")
                 .user(UserResponse.fromEntity(user))
                 .build();
+    }
+
+    public void logout(String email) {
+        userRepository.findByEmail(email)
+                .ifPresent(user -> refreshTokenService.deleteByUserId(user.getId()));
     }
 }

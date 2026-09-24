@@ -35,7 +35,7 @@ public class Education {
     @Column(name = "university")
     private String university;
     
-    @Column(name = "year")
+    @Column(name = "academic_year")
     private String year;
     
     @Column(name = "percentage_10th")

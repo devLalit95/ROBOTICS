@@ -37,17 +37,17 @@ public class PasswordService {
     }
 
     @Transactional
-    public String initiatePasswordReset(ForgotPasswordRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public void initiatePasswordReset(ForgotPasswordRequest request) {
+        User user = userRepository.findByEmail(request.getEmail()).orElse(null);
+        if (user == null) {
+            return;
+        }
 
         // Generate reset token
         String resetToken = UUID.randomUUID().toString();
         resetTokens.put(resetToken, new ResetTokenData(user.getId(), LocalDateTime.now().plusMinutes(TOKEN_EXPIRY_MINUTES)));
 
-        // In a real implementation, you would send an email with the reset link
-        // For the prototype, we'll return the token (for testing purposes)
-        return resetToken;
+        // Send this token via a mail provider in production; never return it in an API response.
     }
 
     @Transactional

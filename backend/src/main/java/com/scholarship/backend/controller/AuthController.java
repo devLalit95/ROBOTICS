@@ -8,6 +8,7 @@ import com.scholarship.backend.dto.RegisterRequest;
 import com.scholarship.backend.dto.ResetPasswordRequest;
 import com.scholarship.backend.dto.UserResponse;
 import com.scholarship.backend.entity.User;
+import com.scholarship.backend.exception.ResourceNotFoundException;
 import com.scholarship.backend.repository.UserRepository;
 import com.scholarship.backend.service.AuthenticationService;
 import com.scholarship.backend.service.PasswordService;
@@ -43,9 +44,8 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<String> logout() {
-        // In a stateless JWT setup, logout is handled client-side by removing the token
-        // For a more robust implementation, you might want to maintain a token blacklist
+    public ResponseEntity<String> logout(@AuthenticationPrincipal UserDetails userDetails) {
+        authenticationService.logout(userDetails.getUsername());
         return ResponseEntity.ok("Logout successful");
     }
 
@@ -57,11 +57,9 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        String resetToken = passwordService.initiatePasswordReset(request);
-        return ResponseEntity.ok(Map.of(
-                "message", "Password reset token generated. Check your email for reset instructions.",
-                "token", resetToken // In production, don't return the token in response
-        ));
+        passwordService.initiatePasswordReset(request);
+        // Do not expose whether an account exists or leak the reset credential.
+        return ResponseEntity.ok(Map.of("message", "If an account exists for this email, reset instructions have been sent."));
     }
 
     @PostMapping("/reset-password")
@@ -73,7 +71,7 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<UserResponse> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
         User user = userRepository.findByEmail(userDetails.getUsername())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return ResponseEntity.ok(UserResponse.fromEntity(user));
     }
 }

@@ -9,7 +9,7 @@ const Button = ({
   className = '', 
   ...props 
 }) => {
-  const baseStyles = 'font-semibold rounded-md transition-all duration-120 ease-in-out cursor-pointer';
+  const baseStyles = 'font-semibold rounded-md transition-all duration-120 ease-in-out cursor-pointer border-none';
   
   const variantStyles = {
     primary: 'bg-primary text-white hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled',

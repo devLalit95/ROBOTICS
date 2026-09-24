@@ -5,6 +5,7 @@ import com.scholarship.backend.entity.User;
 import com.scholarship.backend.repository.RefreshTokenRepository;
 import com.scholarship.backend.repository.UserRepository;
 import com.scholarship.backend.security.JwtService;
+import com.scholarship.backend.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,14 +42,14 @@ public class RefreshTokenService {
     public RefreshToken verifyExpiration(RefreshToken token) {
         if (token.isExpired()) {
             refreshTokenRepository.delete(token);
-            throw new RuntimeException("Refresh token was expired. Please make a new signin request");
+            throw new UnauthorizedException("Refresh token has expired. Please sign in again");
         }
         return token;
     }
 
     public RefreshToken findByToken(String token) {
         return refreshTokenRepository.findByToken(token)
-                .orElseThrow(() -> new RuntimeException("Refresh token not found"));
+                .orElseThrow(() -> new UnauthorizedException("Invalid refresh token"));
     }
 
     @Transactional
@@ -57,7 +58,11 @@ public class RefreshTokenService {
         verifyExpiration(refreshTokenEntity);
 
         User user = userRepository.findById(refreshTokenEntity.getUserId())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new UnauthorizedException("User not found"));
+
+        if (!Boolean.TRUE.equals(user.getStatus())) {
+            throw new UnauthorizedException("Account is disabled");
+        }
 
         return jwtService.generateToken(user);
     }

@@ -88,10 +88,10 @@ const LoginForm = () => {
     <div className="card">
       <div className="mb-6">
         <h2 className="text-h2 font-semibold text-text-primary mb-2">
-          Student Portal Login
+          Sign In
         </h2>
         <p className="text-body text-text-secondary">
-          Access scholarship eligibility assistance and application tools
+          Enter your credentials to access your account
         </p>
       </div>
 
