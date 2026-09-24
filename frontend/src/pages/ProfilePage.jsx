@@ -1,283 +1,493 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { User, AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
-import UserProfileCard from '../components/user/UserProfileCard';
+import {
+  User,
+  GraduationCap,
+  Landmark,
+  Shield,
+  FileCheck,
+  CheckCircle2,
+  AlertCircle,
+  Save,
+  RotateCcw,
+  Upload
+} from 'lucide-react';
+import AppShell from '../layouts/AppShell';
+import Tabs from '../components/ui/Tabs';
 import Input from '../components/ui/Input';
+import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
-import authService from '../services/authService';
-import userService from '../services/userService';
+import StatusBadge from '../components/ui/StatusBadge';
+import DocumentCard from '../components/documents/DocumentCard';
+import FileUpload from '../components/documents/FileUpload';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import studentProfileService from '../services/studentProfileService';
+import documentService from '../services/documentService';
 
+/**
+ * Student Profile Page conforming to design.md §35.4
+ */
 const ProfilePage = () => {
-  const navigate = useNavigate();
-  const [user, setUser] = useState(null);
+  const { user, updateUserProfile } = useAuth();
+  const { addToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState('academic');
+  const [profile, setProfile] = useState(null);
+  const [documents, setDocuments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    mobile: ''
-  });
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    if (!authService.isAuthenticated()) {
-      navigate('/login');
-      return;
-    }
+    const loadProfileData = async () => {
+      setIsLoading(true);
+      try {
+        const [profileData, docsData] = await Promise.all([
+          studentProfileService.getProfile(),
+          documentService.getStudentDocuments(),
+        ]);
+        setProfile(profileData);
+        setDocuments(docsData);
+      } catch (err) {
+        console.error('Error loading profile:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    loadProfileData();
+  }, []);
 
-    fetchUserProfile();
-  }, [navigate]);
-
-  const fetchUserProfile = async () => {
-    setIsLoading(true);
-    setError('');
-    
-    try {
-      const response = await authService.getCurrentUser();
-      setUser(response);
-      setFormData({
-        name: response.name || '',
-        email: response.email || '',
-        mobile: response.mobile || ''
-      });
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-      setError('Failed to load profile. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const validateForm = () => {
-    const newErrors = {};
-    
-    if (!formData.name.trim()) {
-      newErrors.name = 'Name is required';
-    } else if (formData.name.trim().length < 2) {
-      newErrors.name = 'Name must be at least 2 characters';
-    }
-    
-    if (!formData.email) {
-      newErrors.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      newErrors.email = 'Please enter a valid email address';
-    }
-    
-    if (!formData.mobile) {
-      newErrors.mobile = 'Mobile number is required';
-    } else if (!/^\d{10}$/.test(formData.mobile)) {
-      newErrors.mobile = 'Please enter a valid 10-digit mobile number';
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
+  const handleChange = (field, value) => {
+    setProfile((prev) => ({
       ...prev,
-      [name]: value
+      [field]: value,
     }));
-    // Clear error for this field when user starts typing
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
-    // Clear messages when user starts typing
-    if (error || successMessage) {
-      setError('');
-      setSuccessMessage('');
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
   };
 
   const handleSave = async (e) => {
-    e.preventDefault();
-    
-    if (!validateForm()) {
-      return;
-    }
-    
+    if (e) e.preventDefault();
     setIsSaving(true);
-    setError('');
-    setSuccessMessage('');
-    
     try {
-      const updatedUser = await userService.updateCurrentUser(formData);
-      setUser(updatedUser);
-      setSuccessMessage('Profile updated successfully!');
-      setIsEditing(false);
-      
-      // Update localStorage
-      localStorage.setItem('user', JSON.stringify(updatedUser));
-      
-    } catch (error) {
-      console.error('Error updating profile:', error);
-      setError('Failed to update profile. Please try again.');
+      const updated = await studentProfileService.updateProfile(profile);
+      setProfile(updated);
+      updateUserProfile({ name: updated.fullName });
+      addToast({
+        type: 'success',
+        title: 'Profile Updated',
+        message: 'Your profile changes were saved and eligibility scores re-evaluated.',
+      });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Error Saving Profile',
+        message: 'Could not complete profile update. Please retry.',
+      });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleCancel = () => {
-    setFormData({
-      name: user?.name || '',
-      email: user?.email || '',
-      mobile: user?.mobile || ''
+  const handleDocumentUploaded = async (fileInfo) => {
+    const newDoc = await documentService.uploadStudentDocument({
+      name: fileInfo.name,
+      category: activeTab === 'academic' ? 'Academic' : 'General',
+      size: fileInfo.size,
     });
-    setErrors({});
-    setError('');
-    setSuccessMessage('');
-    setIsEditing(false);
+    setDocuments((prev) => [newDoc, ...prev]);
+    addToast({
+      type: 'success',
+      title: 'Document Uploaded',
+      message: `${fileInfo.name} was successfully attached and queued for verification.`,
+    });
   };
 
-  if (isLoading) {
+  if (isLoading || !profile) {
     return (
-      <div className="container mx-auto p-8">
-        <UserProfileCard isLoading={true} />
-      </div>
+      <AppShell title="Student Profile">
+        <div className="card text-center p-8">
+          <div className="spinner spinner-primary mb-3" />
+          <p className="text-body text-secondary">Loading profile data...</p>
+        </div>
+      </AppShell>
     );
   }
 
+  const completion = profile.completionPercentage || 85;
+
+  const profileTabs = [
+    { id: 'academic', label: 'Academic Information' },
+    { id: 'financial', label: 'Financial & Income' },
+    { id: 'demographic', label: 'Category & Demographic' },
+    { id: 'documents', label: `Documents (${documents.length})` },
+  ];
+
   return (
-    <div className="container mx-auto p-8">
-      <div className="mb-6">
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="flex items-center gap-2 text-text-secondary hover:text-text-primary mb-4 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span className="text-body-sm">Back to Dashboard</span>
-        </button>
-        
-        <h1 className="text-h1 font-semibold text-text-primary mb-2">My Profile</h1>
-        <p className="text-body text-text-secondary">
-          Manage your account information and preferences
-        </p>
-      </div>
+    <AppShell title="Student Profile">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column: Profile Summary Card (4 cols) (§35.4) */}
+        <div style={{ gridColumn: 'span 4 / span 4' }}>
+          <div className="card sticky" style={{ top: '88px' }}>
+            <div className="flex flex-col items-center text-center pb-4 mb-4" style={{ borderBottom: '1px solid var(--color-border)' }}>
+              {/* Profile Avatar with completion ring */}
+              <div
+                style={{
+                  position: 'relative',
+                  width: '80px',
+                  height: '80px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'var(--color-primary-tint)',
+                  color: 'var(--color-primary)',
+                  fontSize: '1.75rem',
+                  fontWeight: 700,
+                  marginBottom: 'var(--space-3)',
+                  border: '3px solid var(--color-primary)',
+                }}
+              >
+                {profile.fullName ? profile.fullName.charAt(0) : 'A'}
+              </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div>
-          <UserProfileCard user={user} onEdit={() => setIsEditing(true)} />
-        </div>
+              <h2 className="text-h3 font-semibold text-primary">{profile.fullName}</h2>
+              <p className="text-body-sm text-secondary mt-0.5">{profile.course}</p>
+              <p className="text-caption text-muted">{profile.institution}</p>
 
-        <div>
-          <div className="card">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-h2 font-semibold text-text-primary">
-                {isEditing ? 'Edit Profile' : 'Profile Information'}
-              </h2>
-              {!isEditing && (
-                <Button
-                  variant="outline"
-                  size="small"
-                  onClick={() => setIsEditing(true)}
-                >
-                  Edit
-                </Button>
-              )}
+              <div className="flex gap-2 mt-3">
+                <StatusBadge status="active" label="Student Verified" />
+                <StatusBadge status="info" label={profile.category || 'OBC'} />
+              </div>
             </div>
 
-            {error && (
-              <div className="mb-4 p-3 bg-error-tint border-l-3 border-error rounded-sm flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-error" />
-                <p className="text-body-sm text-error">{error}</p>
+            {/* Profile Completion Meter (§25) */}
+            <div className="mb-4">
+              <div className="flex items-center justify-between text-body-sm mb-1.5">
+                <span className="font-medium text-secondary">Profile Completeness</span>
+                <span className="font-bold text-brand">{completion}%</span>
               </div>
-            )}
-
-            {successMessage && (
-              <div className="mb-4 p-3 bg-success-tint border-l-3 border-success rounded-sm flex items-start gap-2">
-                <CheckCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-success" />
-                <p className="text-body-sm text-success">{successMessage}</p>
+              <div
+                style={{
+                  height: '8px',
+                  backgroundColor: 'var(--color-surface-sunken)',
+                  borderRadius: 'var(--radius-pill)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${completion}%`,
+                    backgroundColor: completion >= 80 ? 'var(--color-success)' : 'var(--color-primary)',
+                    borderRadius: 'var(--radius-pill)',
+                    transition: 'width var(--transition-normal)',
+                  }}
+                />
               </div>
-            )}
+              <p className="text-caption text-muted mt-2">
+                High profile completion directly enables instant automated verification by the eligibility engine.
+              </p>
+            </div>
 
-            {isEditing ? (
-              <form onSubmit={handleSave} className="space-y-4">
-                <Input
-                  id="name"
-                  name="name"
-                  type="text"
-                  label="Full Name"
-                  placeholder="John Doe"
-                  value={formData.name}
-                  onChange={handleChange}
-                  error={errors.name}
-                  required
-                />
-
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  label="Email Address"
-                  placeholder="you@example.com"
-                  value={formData.email}
-                  onChange={handleChange}
-                  error={errors.email}
-                  required
-                />
-
-                <Input
-                  id="mobile"
-                  name="mobile"
-                  type="tel"
-                  label="Mobile Number"
-                  placeholder="9876543210"
-                  value={formData.mobile}
-                  onChange={handleChange}
-                  error={errors.mobile}
-                  required
-                />
-
-                <div className="flex gap-3 pt-4">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    loading={isSaving}
-                  >
-                    Save Changes
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleCancel}
-                    disabled={isSaving}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <div className="space-y-4">
-                <div>
-                  <p className="text-body-sm text-text-muted mb-1">Full Name</p>
-                  <p className="text-body text-text-primary">{user?.name || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-body-sm text-text-muted mb-1">Email Address</p>
-                  <p className="text-body text-text-primary">{user?.email || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-body-sm text-text-muted mb-1">Mobile Number</p>
-                  <p className="text-body text-text-primary">{user?.mobile || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-body-sm text-text-muted mb-1">Role</p>
-                  <p className="text-body text-text-primary">{user?.role || 'STUDENT'}</p>
-                </div>
+            {/* Quick Meta List */}
+            <div className="space-y-2 text-caption pt-3" style={{ borderTop: '1px solid var(--color-border)' }}>
+              <div className="flex justify-between">
+                <span className="text-muted">Aadhaar Linked:</span>
+                <span className="font-medium text-primary">{profile.aadhaarNumber}</span>
               </div>
-            )}
+              <div className="flex justify-between">
+                <span className="text-muted">State / Domicile:</span>
+                <span className="font-medium text-primary">{profile.state}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">Annual Income:</span>
+                <span className="font-medium text-primary">₹{Number(profile.annualIncome).toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">Current CGPA:</span>
+                <span className="font-medium text-primary">{profile.currentCgpa} / 10.0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Tabbed Sections Forms (8 cols) (§35.4) */}
+        <div style={{ gridColumn: 'span 8 / span 8' }}>
+          <div className="card">
+            <Tabs
+              tabs={profileTabs}
+              activeTab={activeTab}
+              onChange={setActiveTab}
+            />
+
+            <form onSubmit={handleSave}>
+              {/* Tab 1: Academic Information */}
+              {activeTab === 'academic' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Education Level"
+                      value={profile.educationLevel || ''}
+                      onChange={(e) => handleChange('educationLevel', e.target.value)}
+                      required
+                    />
+                    <Input
+                      label="Degree / Course"
+                      value={profile.course || ''}
+                      onChange={(e) => handleChange('course', e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="University / College"
+                      value={profile.institution || ''}
+                      onChange={(e) => handleChange('institution', e.target.value)}
+                      required
+                    />
+                    <Input
+                      label="Roll Number / Enrollment No"
+                      value={profile.rollNumber || ''}
+                      onChange={(e) => handleChange('rollNumber', e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <Input
+                      label="Class 10th Percentage"
+                      type="number"
+                      value={profile.tenthPercentage || ''}
+                      onChange={(e) => handleChange('tenthPercentage', Number(e.target.value))}
+                      helperText="Minimum 50% for standard schemes"
+                      required
+                    />
+                    <Input
+                      label="Class 12th Percentage"
+                      type="number"
+                      value={profile.twelfthPercentage || ''}
+                      onChange={(e) => handleChange('twelfthPercentage', Number(e.target.value))}
+                      required
+                    />
+                    <Input
+                      label="Graduation Score (%)"
+                      type="number"
+                      value={profile.graduationPercentage || ''}
+                      onChange={(e) => handleChange('graduationPercentage', Number(e.target.value))}
+                      helperText="Used for Post-Matric & PG"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Current CGPA"
+                      type="number"
+                      step="0.1"
+                      value={profile.currentCgpa || ''}
+                      onChange={(e) => handleChange('currentCgpa', Number(e.target.value))}
+                    />
+                    <Input
+                      label="Current Year / Semester"
+                      value={profile.currentYear || ''}
+                      onChange={(e) => handleChange('currentYear', e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Tab 2: Financial Information */}
+              {activeTab === 'financial' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Annual Family Income (₹)"
+                      type="number"
+                      value={profile.annualIncome || ''}
+                      onChange={(e) => handleChange('annualIncome', Number(e.target.value))}
+                      helperText="Gross annual household income from all sources"
+                      required
+                    />
+                    <Input
+                      label="Income Certificate Number"
+                      value={profile.incomeCertificateNumber || ''}
+                      onChange={(e) => handleChange('incomeCertificateNumber', e.target.value)}
+                      helperText="Issued by Tehsildar / District Magistrate"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Certificate Issue Date"
+                      type="date"
+                      value={profile.incomeCertificateIssueDate || ''}
+                      onChange={(e) => handleChange('incomeCertificateIssueDate', e.target.value)}
+                      required
+                    />
+                    <Input
+                      label="Father's / Guardian's Occupation"
+                      value={profile.fatherOccupation || ''}
+                      onChange={(e) => handleChange('fatherOccupation', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                    <Input
+                      label="Bank Name (Aadhaar Seeded)"
+                      value={profile.bankName || ''}
+                      onChange={(e) => handleChange('bankName', e.target.value)}
+                      required
+                    />
+                    <Input
+                      label="Account Number"
+                      value={profile.accountNumber || ''}
+                      onChange={(e) => handleChange('accountNumber', e.target.value)}
+                      required
+                    />
+                    <Input
+                      label="IFSC Code"
+                      value={profile.ifscCode || ''}
+                      onChange={(e) => handleChange('ifscCode', e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Tab 3: Category & Demographic Information */}
+              {activeTab === 'demographic' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Select
+                      label="Gender"
+                      value={profile.gender || 'Male'}
+                      onChange={(e) => handleChange('gender', e.target.value)}
+                      options={['Male', 'Female', 'Other']}
+                      required
+                    />
+                    <Input
+                      label="Date of Birth"
+                      type="date"
+                      value={profile.dob || ''}
+                      onChange={(e) => handleChange('dob', e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Select
+                      label="Reservation Category"
+                      value={profile.category || 'OBC'}
+                      onChange={(e) => handleChange('category', e.target.value)}
+                      options={['General', 'OBC', 'SC', 'ST', 'EWS', 'Minorities']}
+                      required
+                    />
+                    <Input
+                      label="Sub-Caste / Community"
+                      value={profile.subCaste || ''}
+                      onChange={(e) => handleChange('subCaste', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Resident State / Domicile"
+                      value={profile.state || ''}
+                      onChange={(e) => handleChange('state', e.target.value)}
+                      required
+                    />
+                    <Input
+                      label="Aadhaar Card Number"
+                      value={profile.aadhaarNumber || ''}
+                      onChange={(e) => handleChange('aadhaarNumber', e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3 p-3 bg-surface-sunken rounded-sm">
+                    <input
+                      type="checkbox"
+                      id="hasDisability"
+                      checked={profile.hasDisability || false}
+                      onChange={(e) => handleChange('hasDisability', e.target.checked)}
+                      style={{ accentColor: 'var(--color-primary)' }}
+                    />
+                    <label htmlFor="hasDisability" className="text-body-sm font-medium text-primary cursor-pointer">
+                      Applicant is specially abled (Person with Disability ≥ 40%)
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* Tab 4: Documents List */}
+              {activeTab === 'documents' && (
+                <div className="space-y-6">
+                  <div>
+                    <h4 className="text-body font-semibold text-primary mb-1">
+                      Uploaded Verification Documents
+                    </h4>
+                    <p className="text-body-sm text-secondary mb-4">
+                      These documents are automatically verified and passed to the UiPath automation worker for portal form filling.
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                      {documents.map((doc) => (
+                        <DocumentCard
+                          key={doc.id}
+                          document={doc}
+                          onView={(d) => addToast({ type: 'info', title: 'Document Preview', message: `Viewing ${d.name}` })}
+                          onDownload={(d) => addToast({ type: 'success', title: 'Download Ready', message: `Downloading ${d.name}` })}
+                          onDelete={(id) => {
+                            setDocuments(documents.filter((d) => d.id !== id));
+                            addToast({ type: 'info', title: 'Document Removed', message: 'Document removed from profile.' });
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <FileUpload
+                    label="Attach Additional Certificate"
+                    onFileSelect={handleDocumentUploaded}
+                    helperText="Upload official PDF / image certificates (Income, Caste, Marksheets) up to 5MB"
+                  />
+                </div>
+              )}
+
+              {/* Sticky / Dedicated Footer Save Button (§35.4) */}
+              <div
+                className="flex items-center justify-end gap-3 pt-6 mt-6"
+                style={{ borderTop: '1px solid var(--color-border)' }}
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="medium"
+                  onClick={() => studentProfileService.getProfile().then(setProfile)}
+                  icon={RotateCcw}
+                >
+                  Discard Changes
+                </Button>
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="medium"
+                  loading={isSaving}
+                  icon={Save}
+                >
+                  Save Profile Changes
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 };
 

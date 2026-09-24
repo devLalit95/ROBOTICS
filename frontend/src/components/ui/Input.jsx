@@ -1,61 +1,129 @@
 import React from 'react';
+import { AlertCircle } from 'lucide-react';
 
-const Input = ({ 
-  label, 
-  error, 
-  helperText, 
-  required = false, 
-  leftIcon,
-  className = '', 
-  ...props 
+/**
+ * Input component conforming to design.md §11
+ * Supports text, number, email, password, search, textarea
+ * Handles error, helperText, required indicator, and changed state highlight
+ */
+const Input = ({
+  id,
+  name,
+  label,
+  type = 'text',
+  error,
+  helperText,
+  required = false,
+  isChanged = false,
+  leftIcon: LeftIcon,
+  rightIcon: RightIcon,
+  className = '',
+  rows = 3,
+  ...props
 }) => {
-  const baseStyles = 'h-10 border rounded-sm bg-surface text-text-primary transition-colors duration-120';
-  const normalStyles = 'border-border focus:border-primary focus:outline-none';
-  const errorStyles = 'border-error focus:border-error focus:outline-none';
-  const disabledStyles = 'bg-surface-sunken text-text-muted cursor-not-allowed';
-  
-  const inputStyles = `
-    ${baseStyles}
-    ${error ? errorStyles : normalStyles}
-    ${props.disabled ? disabledStyles : ''}
-    ${leftIcon ? 'pl-10' : 'px-3'}
-    ${className}
-  `;
-  
+  const inputId = id || name;
+  const isTextarea = type === 'textarea';
+
   return (
-    <div className="flex flex-col">
+    <div className={`form-group ${className}`}>
       {label && (
-        <label className="text-label mb-2 text-text-primary">
+        <label htmlFor={inputId} className="form-label">
           {label}
-          {required && <span className="required">*</span>}
+          {required && (
+            <span className="required" aria-hidden="true">*</span>
+          )}
         </label>
       )}
-      <div className="relative">
-        {leftIcon && (
-          <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-text-muted">
-            {leftIcon}
+
+      <div style={{ position: 'relative', width: '100%' }}>
+        {LeftIcon && (
+          <div
+            style={{
+              position: 'absolute',
+              left: '12px',
+              top: isTextarea ? '12px' : '50%',
+              transform: isTextarea ? 'none' : 'translateY(-50%)',
+              color: 'var(--color-text-muted)',
+              pointerEvents: 'none',
+              display: 'flex',
+              alignItems: 'center',
+            }}
+          >
+            <LeftIcon className="w-4 h-4" />
           </div>
         )}
-        <input
-          className={inputStyles}
-          aria-invalid={error ? 'true' : 'false'}
-          aria-describedby={error ? `${props.id || props.name}-error` : helperText ? `${props.id || props.name}-helper` : undefined}
-          {...props}
-        />
+
+        {isTextarea ? (
+          <textarea
+            id={inputId}
+            name={name}
+            rows={rows}
+            className={`textarea ${error ? 'is-error' : ''} ${isChanged ? 'is-changed' : ''}`}
+            style={{
+              paddingLeft: LeftIcon ? '36px' : 'var(--space-3)',
+              paddingRight: RightIcon ? '36px' : 'var(--space-3)',
+            }}
+            aria-invalid={error ? 'true' : 'false'}
+            aria-required={required ? 'true' : 'false'}
+            aria-describedby={
+              error
+                ? `${inputId}-error`
+                : helperText
+                ? `${inputId}-helper`
+                : undefined
+            }
+            {...props}
+          />
+        ) : (
+          <input
+            id={inputId}
+            name={name}
+            type={type}
+            className={`input ${error ? 'is-error' : ''} ${isChanged ? 'is-changed' : ''}`}
+            style={{
+              paddingLeft: LeftIcon ? '36px' : 'var(--space-3)',
+              paddingRight: RightIcon ? '36px' : 'var(--space-3)',
+            }}
+            aria-invalid={error ? 'true' : 'false'}
+            aria-required={required ? 'true' : 'false'}
+            aria-describedby={
+              error
+                ? `${inputId}-error`
+                : helperText
+                ? `${inputId}-helper`
+                : undefined
+            }
+            {...props}
+          />
+        )}
+
+        {RightIcon && (
+          <div
+            style={{
+              position: 'absolute',
+              right: '12px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: 'var(--color-text-muted)',
+              display: 'flex',
+              alignItems: 'center',
+            }}
+          >
+            <RightIcon className="w-4 h-4" />
+          </div>
+        )}
       </div>
-      {error && (
-        <p id={`${props.id || props.name}-error`} className="error-message flex items-center gap-1">
-          <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-          </svg>
-          {error}
+
+      {error ? (
+        <p id={`${inputId}-error`} className="error-message">
+          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+          <span>{error}</span>
         </p>
-      )}
-      {helperText && !error && (
-        <p id={`${props.id || props.name}-helper`} className="helper-text">
+      ) : helperText ? (
+        <p id={`${inputId}-helper`} className="helper-text">
           {helperText}
         </p>
-      )}
+      ) : null}
     </div>
   );
 };
