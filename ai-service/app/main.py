@@ -4,7 +4,8 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, sta
 from app.config import Settings, get_settings
 from app.embeddings import Embedder, QdrantVectorStore, SentenceTransformerEmbedder, VectorStore
 from app.ingestion import IngestionValidationError, ingest_document
-from app.schemas import DeleteDocumentResponse, HealthResponse, IngestResponse
+from app.retrieval import retrieve_guideline_evidence
+from app.schemas import DeleteDocumentResponse, HealthResponse, IngestResponse, RetrieveRequest, RetrieveResponse
 from app.security import verify_service_token
 
 
@@ -81,6 +82,27 @@ def create_app() -> FastAPI:
     ) -> DeleteDocumentResponse:
         store.delete_document(document_id)
         return DeleteDocumentResponse(documentId=document_id, deleted=True)
+
+    @app.post(
+        "/internal/retrieve",
+        response_model=RetrieveResponse,
+        dependencies=[Depends(verify_service_token)],
+    )
+    def retrieve(
+        request: RetrieveRequest,
+        settings: Settings = Depends(get_settings),
+        embedder: Embedder = Depends(get_embedder),
+        store: VectorStore = Depends(get_vector_store),
+    ) -> RetrieveResponse:
+        return retrieve_guideline_evidence(
+            question=request.question,
+            version_id=request.versionId,
+            document_ids=request.documentIds,
+            top_k=request.topK,
+            settings=settings,
+            embedder=embedder,
+            store=store,
+        )
 
     return app
 

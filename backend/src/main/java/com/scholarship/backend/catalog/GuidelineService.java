@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class GuidelineService {
+public class GuidelineService {
     private final GuidelineDocumentRepository documents;
     private final CatalogVersionRepository versions;
     private final CatalogScholarshipRepository scholarships;
@@ -32,7 +32,7 @@ class GuidelineService {
     private final GuidelineStorage storage;
     private final GuidelineIngestionClient ingestionClient;
 
-    record Metadata(UUID id, String displayName, String mimeType, String sha256, long sizeBytes,
+    public record Metadata(UUID id, String displayName, String mimeType, String sha256, long sizeBytes,
                     Integer pageCount, Integer lineCount, GuidelineDocument.IndexStatus indexStatus,
                     Integer chunkCount, String embeddingModel, String indexError, Instant indexedAt,
                     Instant createdAt) {}
@@ -60,6 +60,11 @@ class GuidelineService {
 
     List<Metadata> metadataForVersion(UUID versionId) {
         return documents.findAllByVersionIdOrderByCreatedAtAscIdAsc(versionId).stream().map(GuidelineService::metadata).toList();
+    }
+
+    public List<Metadata> indexedDocuments(UUID versionId) {
+        return documents.findAllByVersionIdAndIndexStatusOrderByCreatedAtAscIdAsc(
+                versionId, GuidelineDocument.IndexStatus.INDEXED).stream().map(GuidelineService::metadata).toList();
     }
 
     public Download downloadForAdmin(UUID id) {

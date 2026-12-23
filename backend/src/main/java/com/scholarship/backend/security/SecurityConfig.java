@@ -46,7 +46,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/users/me", "/api/users/me/**").authenticated()
                         .requestMatchers("/api/users/**", "/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/eligibility/**", "/api/v1/recommendations", "/api/v1/saved", "/api/v1/saved/**",
-                                "/api/v1/applications", "/api/v1/applications/**", "/api/students/**").hasRole("STUDENT")
+                                "/api/v1/applications", "/api/v1/applications/**", "/api/v1/assistant/**", "/api/students/**").hasRole("STUDENT")
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session

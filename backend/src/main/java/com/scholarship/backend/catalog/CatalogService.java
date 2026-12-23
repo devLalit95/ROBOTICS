@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.scholarship.backend.catalog.CatalogVersion.Status.*;
@@ -32,7 +33,7 @@ import static com.scholarship.backend.catalog.CatalogVersion.Status.*;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class CatalogService {
+public class CatalogService {
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private final CatalogScholarshipRepository scholarships;
     private final CatalogVersionRepository versions;
@@ -50,15 +51,15 @@ class CatalogService {
         }
     }
 
-    record Summary(UUID id, UUID versionId, String slug, String title, String provider, String academicYear,
+    public record Summary(UUID id, UUID versionId, String slug, String title, String provider, String academicYear,
                    CatalogDraft.ProviderType providerType, CatalogDraft.Provenance provenance,
                    String summary, LocalDate deadline, EligibilityEngine.Availability availability) {}
 
-    record Detail(UUID id, UUID versionId, String slug, int revision,
+    public record Detail(UUID id, UUID versionId, String slug, int revision,
                   EligibilityEngine.Availability availability, CatalogDraft policy, boolean saved,
                   List<GuidelineService.Metadata> documents) {}
 
-    record ListPage<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
+    public record ListPage<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
         static <T> ListPage<T> from(Page<T> page) {
             return new ListPage<>(page.getContent(), page.getNumber(), page.getSize(),
                     page.getTotalElements(), page.getTotalPages());
@@ -91,6 +92,13 @@ class CatalogService {
         return new Detail(scholarshipId, version.getId(), version.getScholarship().getSlug(),
                 version.getRevision(), availability(version.getDraft(), today()), version.getDraft(),
                 bookmarks.existsByStudentEmailAndScholarshipId(email, scholarshipId), guidelines.metadataForVersion(version.getId()));
+    }
+
+    public Optional<Detail> publishedVersion(UUID versionId) {
+        return versions.findByIdAndStatus(versionId, PUBLISHED).map(version -> new Detail(
+                version.getScholarship().getId(), version.getId(), version.getScholarship().getSlug(),
+                version.getRevision(), availability(version.getDraft(), today()), version.getDraft(),
+                false, guidelines.metadataForVersion(version.getId())));
     }
 
     public VersionView get(UUID versionId) {

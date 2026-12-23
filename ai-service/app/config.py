@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     max_file_bytes: int = 10 * 1024 * 1024
     max_pdf_pages: int = 100
     max_extracted_chars: int = 250_000
+    retrieval_top_k: int = 5
+    retrieval_min_score: float = 0.25
+    llm_api_url: str | None = None
+    llm_api_key: str | None = None
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: float = 20.0
 
 
 @lru_cache

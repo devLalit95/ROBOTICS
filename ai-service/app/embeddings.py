@@ -23,11 +23,26 @@ class VectorStore(Protocol):
 
     def delete_document(self, document_id: str) -> None: ...
 
+    def search_points(
+        self,
+        query_vector: Sequence[float],
+        version_id: str,
+        document_ids: Sequence[str],
+        limit: int,
+    ) -> list[SearchHit]: ...
+
 
 @dataclass(frozen=True)
 class PointRecord:
     point_id: str
     vector: list[float]
+    payload: dict
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    point_id: str
+    score: float
     payload: dict
 
 
@@ -116,3 +131,29 @@ class QdrantVectorStore:
             ),
             wait=True,
         )
+
+    def search_points(
+        self,
+        query_vector: Sequence[float],
+        version_id: str,
+        document_ids: Sequence[str],
+        limit: int,
+    ) -> list[SearchHit]:
+        if not document_ids or not self._client.collection_exists(self.collection_name):
+            return []
+        response = self._client.query_points(
+            collection_name=self.collection_name,
+            query=list(query_vector),
+            query_filter=qmodels.Filter(
+                must=[
+                    qmodels.FieldCondition(key="versionId", match=qmodels.MatchValue(value=version_id)),
+                    qmodels.FieldCondition(key="documentId", match=qmodels.MatchAny(any=list(document_ids))),
+                ]
+            ),
+            limit=limit,
+            with_payload=True,
+        )
+        return [
+            SearchHit(point_id=str(point.id), score=float(point.score), payload=dict(point.payload or {}))
+            for point in response.points
+        ]

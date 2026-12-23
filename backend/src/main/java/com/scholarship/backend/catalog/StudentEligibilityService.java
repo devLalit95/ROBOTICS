@@ -27,7 +27,7 @@ import static com.scholarship.backend.catalog.CatalogVersion.Status.PUBLISHED;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class StudentEligibilityService {
+public class StudentEligibilityService {
     private static final Comparator<Recommendation> RANKING = Comparator
             .comparingInt((Recommendation item) -> eligibilityRank(item.eligibilityStatus()))
             .thenComparingInt(item -> windowRank(item.scholarship().availability()))
@@ -41,12 +41,12 @@ class StudentEligibilityService {
     private final ObjectMapper json;
     private final EligibilityEngine engine = new EligibilityEngine();
 
-    record StudentEvaluation(UUID scholarshipVersionId, LocalDateTime profileUpdatedAt, LocalDate asOf,
+    public record StudentEvaluation(UUID scholarshipVersionId, LocalDateTime profileUpdatedAt, LocalDate asOf,
                              EligibilityEngine.Status eligibilityStatus, EligibilityEngine.Availability availability,
                              EligibilityEngine.Result resultTree, List<String> missingProfileFields,
                              List<String> manualChecks, String disclaimer) {}
 
-    enum ApplicationType { FRESH, RENEWAL }
+    public enum ApplicationType { FRESH, RENEWAL }
 
     record Recommendation(CatalogService.Summary scholarship, EligibilityEngine.Status eligibilityStatus,
                           List<String> missingProfileFields, String explanation) {}
