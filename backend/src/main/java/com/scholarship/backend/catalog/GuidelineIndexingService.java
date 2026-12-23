@@ -1,5 +1,6 @@
 package com.scholarship.backend.catalog;
 
+import com.scholarship.backend.audit.AuditService;
 import com.scholarship.backend.exception.ResourceNotFoundException;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ class GuidelineIndexingService {
     private final GuidelineStorage storage;
     private final GuidelineIngestionClient ingestionClient;
     private final TransactionTemplate transactions;
+    private final AuditService audit;
 
     private final ExecutorService executor = new ThreadPoolExecutor(
             1, 2, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32));
@@ -104,6 +106,8 @@ class GuidelineIndexingService {
                 doc.markIndexed(result.chunkCount(), result.embeddingModel());
                 documents.save(doc);
             }));
+            audit.record(null, "DOCUMENT_INDEXED", "SCHOLARSHIP_DOCUMENT", documentId.toString(),
+                    "SUCCESS", "Indexed " + result.chunkCount() + " chunks");
         } catch (GuidelineIngestionClient.IngestionException exception) {
             markFailed(documentId, sanitize(exception.getMessage()));
         } catch (Exception exception) {
@@ -117,6 +121,8 @@ class GuidelineIndexingService {
             doc.markFailed(message);
             documents.save(doc);
         }));
+        audit.record(null, "DOCUMENT_INDEX_FAILED", "SCHOLARSHIP_DOCUMENT", documentId.toString(),
+                "FAILURE", message);
     }
 
     private static String sanitize(String message) {

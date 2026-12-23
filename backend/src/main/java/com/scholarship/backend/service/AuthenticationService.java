@@ -1,5 +1,6 @@
 package com.scholarship.backend.service;
 
+import com.scholarship.backend.audit.AuditService;
 import com.scholarship.backend.dto.AuthResponse;
 import com.scholarship.backend.dto.LoginRequest;
 import com.scholarship.backend.dto.RegisterRequest;
@@ -26,6 +27,7 @@ public class AuthenticationService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final RefreshTokenService refreshTokenService;
+    private final AuditService audit;
 
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
@@ -63,6 +65,7 @@ public class AuthenticationService {
                     )
             );
         } catch (AuthenticationException ex) {
+            audit.record(request.getEmail(), "AUTH_LOGIN_FAILED", "USER", null, "FAILURE", "Invalid credentials");
             // Deliberately use the same response for an unknown user and a bad password.
             throw new UnauthorizedException("Invalid email or password");
         }

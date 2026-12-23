@@ -1,6 +1,7 @@
 package com.scholarship.backend.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.scholarship.backend.audit.AuditService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -17,6 +18,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class AdminCatalogController {
     private final CatalogService catalog;
+    private final AuditService audit;
 
     record Create(
             @NotNull @Pattern(regexp = "[a-z0-9]+(?:-[a-z0-9]+)*") @jakarta.validation.constraints.Size(max = 180)
@@ -36,14 +38,20 @@ class AdminCatalogController {
 
     @PostMapping("/scholarships")
     @ResponseStatus(HttpStatus.CREATED)
-    CatalogService.VersionView create(@Valid @RequestBody Create request) {
-        return catalog.create(request.slug(), request.draft());
+    CatalogService.VersionView create(@Valid @RequestBody Create request, Principal principal) {
+        var view = catalog.create(request.slug(), request.draft());
+        audit.record(principal.getName(), "SCHOLARSHIP_CREATED", "SCHOLARSHIP_VERSION",
+                view.id().toString(), "SUCCESS", "Created " + request.slug());
+        return view;
     }
 
     @PostMapping("/scholarships/{id}/versions")
     @ResponseStatus(HttpStatus.CREATED)
-    CatalogService.VersionView newDraft(@PathVariable UUID id, @Valid @RequestBody NewDraft request) {
-        return catalog.newDraft(id, request.cloneVersionId(), request.draft());
+    CatalogService.VersionView newDraft(@PathVariable UUID id, @Valid @RequestBody NewDraft request, Principal principal) {
+        var view = catalog.newDraft(id, request.cloneVersionId(), request.draft());
+        audit.record(principal.getName(), "VERSION_DRAFT_CREATED", "SCHOLARSHIP_VERSION",
+                view.id().toString(), "SUCCESS", "Created revision " + view.revision());
+        return view;
     }
 
     @GetMapping("/versions/{id}")
@@ -52,8 +60,11 @@ class AdminCatalogController {
     }
 
     @PutMapping("/versions/{id}")
-    CatalogService.VersionView update(@PathVariable UUID id, @Valid @RequestBody Edit request) {
-        return catalog.update(id, request.lockVersion(), request.draft());
+    CatalogService.VersionView update(@PathVariable UUID id, @Valid @RequestBody Edit request, Principal principal) {
+        var view = catalog.update(id, request.lockVersion(), request.draft());
+        audit.record(principal.getName(), "VERSION_UPDATED", "SCHOLARSHIP_VERSION",
+                id.toString(), "SUCCESS", "Updated draft revision " + view.revision());
+        return view;
     }
 
     @PostMapping("/versions/{id}/validate")
@@ -68,17 +79,25 @@ class AdminCatalogController {
 
     @PostMapping("/versions/{id}/publish")
     CatalogService.VersionView publish(@PathVariable UUID id, @Valid @RequestBody Lock request, Principal principal) {
-        return catalog.publish(id, request.lockVersion(), principal.getName());
+        var view = catalog.publish(id, request.lockVersion(), principal.getName());
+        audit.record(principal.getName(), "VERSION_PUBLISHED", "SCHOLARSHIP_VERSION",
+                id.toString(), "SUCCESS", "Published " + view.slug() + " rev " + view.revision());
+        return view;
     }
 
     @PostMapping("/versions/{id}/archive")
-    CatalogService.VersionView archive(@PathVariable UUID id, @Valid @RequestBody Lock request) {
-        return catalog.archive(id, request.lockVersion());
+    CatalogService.VersionView archive(@PathVariable UUID id, @Valid @RequestBody Lock request, Principal principal) {
+        var view = catalog.archive(id, request.lockVersion());
+        audit.record(principal.getName(), "VERSION_ARCHIVED", "SCHOLARSHIP_VERSION",
+                id.toString(), "SUCCESS", "Archived " + view.slug() + " rev " + view.revision());
+        return view;
     }
 
     @DeleteMapping("/versions/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void discard(@PathVariable UUID id, @RequestParam long lockVersion) {
+    void discard(@PathVariable UUID id, @RequestParam long lockVersion, Principal principal) {
         catalog.discard(id, lockVersion);
+        audit.record(principal.getName(), "VERSION_DISCARDED", "SCHOLARSHIP_VERSION",
+                id.toString(), "SUCCESS", "Discarded draft version");
     }
 }

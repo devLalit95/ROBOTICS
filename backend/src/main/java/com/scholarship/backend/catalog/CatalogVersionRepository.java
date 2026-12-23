@@ -27,6 +27,8 @@ interface CatalogVersionRepository extends JpaRepository<CatalogVersion, UUID> {
 
     Optional<CatalogVersion> findByIdAndStatus(UUID id, CatalogVersion.Status status);
 
+    long countByStatus(CatalogVersion.Status status);
+
     @Query("select coalesce(max(v.revision), 0) from CatalogVersion v where v.scholarship.id = :id and v.draft.academicYear = :year")
     int latestRevision(UUID id, String year);
 

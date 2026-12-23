@@ -15,6 +15,11 @@ interface GuidelineDocumentRepository extends JpaRepository<GuidelineDocument, U
     List<GuidelineDocument> findAllByVersionIdAndIndexStatusOrderByCreatedAtAscIdAsc(
             UUID versionId, GuidelineDocument.IndexStatus indexStatus);
 
+    long countByIndexStatus(GuidelineDocument.IndexStatus indexStatus);
+
+    List<GuidelineDocument> findTop10ByIndexStatusOrderByCreatedAtDescIdDesc(
+            GuidelineDocument.IndexStatus indexStatus);
+
     Optional<GuidelineDocument> findByVersionIdAndSha256(UUID versionId, String sha256);
 
     boolean existsByStorageKey(UUID storageKey);

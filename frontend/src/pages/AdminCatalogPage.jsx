@@ -12,6 +12,7 @@ export default function AdminCatalogPage() {
   const [filters, setFilters] = useState({ q: '', status: '' });
   const [query, setQuery] = useState({ ...filters, page: 0 });
   const [catalog, setCatalog] = useState(null);
+  const [overview, setOverview] = useState(null);
   const [error, setError] = useState('');
   const [active, setActive] = useState(null);
 
@@ -23,6 +24,9 @@ export default function AdminCatalogPage() {
     catalogRequest(`/admin/scholarships?${params}`, { signal: controller.signal })
       .then(setCatalog)
       .catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
+    catalogRequest('/admin/overview', { signal: controller.signal })
+      .then(setOverview)
+      .catch(() => {});
     return () => controller.abort();
   }, [active, query]);
 
@@ -44,6 +48,39 @@ export default function AdminCatalogPage() {
         <CatalogVersionEditor initial={active.version} onBack={closeEditor} />
       ) : (
         <section className="space-y-4" aria-label="Scholarship versions">
+          {overview && (
+            <section className="card space-y-3" aria-label="Platform overview">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div><strong>{overview.publishedVersions}</strong> Published</div>
+                <div><strong>{overview.draftVersions}</strong> Drafts</div>
+                <div><strong>{overview.failedDocuments}</strong> Failed indexes</div>
+                <div><strong>{overview.studentCount}</strong> Students</div>
+                <div><strong>{overview.applicationDraftCount}</strong> App drafts</div>
+              </div>
+              {overview.ingestionErrors?.length > 0 && (
+                <div role="alert" className="text-caption">
+                  <strong>Recent ingestion errors:</strong>{' '}
+                  {overview.ingestionErrors.map((e) => `${e.displayName} (${e.indexError || 'Failed'})`).join('; ')}
+                </div>
+              )}
+              {overview.recentAuditEvents?.length > 0 && (
+                <details>
+                  <summary className="text-caption cursor-pointer">
+                    Recent audit events ({overview.recentAuditEvents.length})
+                  </summary>
+                  <ul className="mt-2 space-y-1 text-caption">
+                    {overview.recentAuditEvents.slice(0, 10).map((evt) => (
+                      <li key={evt.id}>
+                        <code>{evt.action}</code> · {evt.status}
+                        {evt.actorEmail ? ` · ${evt.actorEmail}` : ''}
+                        {evt.detail ? ` — ${evt.detail}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </section>
+          )}
           <form className="card space-y-4" onSubmit={(event) => { event.preventDefault(); search(0, filters); }}>
             <Input type="search" name="catalog-search" label="Search versions" maxLength={200} value={filters.q}
               onChange={(event) => setFilters({ ...filters, q: event.target.value })} />
