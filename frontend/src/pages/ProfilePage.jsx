@@ -158,7 +158,7 @@ const ProfilePage = () => {
 
               <div className="flex gap-2 mt-3">
                 <StatusBadge status="active" label="Student Verified" />
-                <StatusBadge status="info" label={profile.category || 'OBC'} />
+                {/* <StatusBadge status="info" label={profile.category || 'OBC'} /> */}
               </div>
             </div>
 
