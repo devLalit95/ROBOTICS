@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import Input from '../ui/Input';
 import Button from '../ui/Button';
-import authService from '../../services/authService';
+import { useAuth } from '../../context/AuthContext';
 
 const LoginForm = () => {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -64,9 +65,9 @@ const LoginForm = () => {
     setApiError('');
     
     try {
-      const response = await authService.login(formData.email, formData.password);
-      window.location.replace(response.user?.role === 'ADMIN' ? '/admin/scholarships' : '/dashboard');
-      
+      const response = await login(formData.email, formData.password);
+      navigate(response.user?.role === 'ADMIN' ? '/admin/scholarships' : '/dashboard', { replace: true });
+
     } catch (error) {
       const errorMessage = error.response?.data?.message || error.message || 'Login failed. Please try again.';
       setApiError(errorMessage);
@@ -159,9 +160,9 @@ const LoginForm = () => {
       <div className="mt-6 text-center">
         <p className="text-body text-text-secondary">
           Don't have an account?{' '}
-          <a href="/register" className="text-text-link hover:underline font-medium">
+          <Link to="/register" className="text-text-link hover:underline font-medium">
             Create an account
-          </a>
+          </Link>
         </p>
       </div>
     </div>

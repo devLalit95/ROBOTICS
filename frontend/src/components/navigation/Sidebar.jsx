@@ -4,21 +4,20 @@ import {
   BookOpen,
   Bookmark,
   CheckCircle2,
+  ClipboardCheck,
   SlidersHorizontal,
   Sparkles,
   FileText,
+  FolderOpen,
   User,
-  Bell,
-  Settings,
+  ThumbsUp,
   Award,
-  CheckSquare,
-  Database,
   Users,
+  CheckSquare,
   Bot,
   ClipboardList,
   ChevronLeft,
-  LogOut,
-  Repeat
+  LogOut
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -27,7 +26,7 @@ import { useAuth } from '../../context/AuthContext';
  * Persistent 264px on desktop, collapsible to 72px on tablet, drawer on mobile
  */
 const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile }) => {
-  const { user, role, switchRole, logout } = useAuth();
+  const { user, role, logout } = useAuth();
   const location = useLocation();
 
   const studentGroups = [
@@ -36,9 +35,9 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
       items: [
         { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
         { label: 'Browse Scholarships', path: '/scholarships', icon: BookOpen },
-        { label: 'Recommendations', path: '/recommendations', icon: CheckCircle2 },
+        { label: 'Recommendations', path: '/recommendations', icon: ThumbsUp },
         { label: 'Saved Scholarships', path: '/saved', icon: Bookmark },
-        { label: 'Eligibility Checker', path: '/eligibility', icon: CheckCircle2 },
+        { label: 'Eligibility Checker', path: '/eligibility', icon: ClipboardCheck },
         { label: 'What-If Simulator', path: '/simulator', icon: SlidersHorizontal },
         { label: 'AI Assistant', path: '/assistant', icon: Sparkles, badge: 'AI' },
       ],
@@ -53,8 +52,7 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
       title: 'Account',
       items: [
         { label: 'Student Profile', path: '/profile', icon: User },
-        { label: 'Notifications', path: '/notifications', icon: Bell },
-        { label: 'Settings', path: '/settings', icon: Settings },
+        { label: 'My Documents', path: '/documents', icon: FolderOpen },
       ],
     },
   ];
@@ -63,24 +61,16 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
     {
       title: 'Administration',
       items: [
-        { label: 'Admin Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
         { label: 'Scholarship Schemes', path: '/admin/scholarships', icon: Award },
         { label: 'Eligibility Rules', path: '/admin/rules', icon: CheckSquare },
-        { label: 'RAG Knowledge Base', path: '/admin/documents', icon: Database, badge: 'RAG' },
       ],
     },
     {
       title: 'Management & RPA',
       items: [
-        { label: 'Student Management', path: '/admin/students', icon: Users },
+        { label: 'User Management', path: '/admin/users', icon: Users },
         { label: 'RPA Automation', path: '/admin/rpa', icon: Bot, badge: 'UiPath' },
         { label: 'System Audit Logs', path: '/admin/audit', icon: ClipboardList },
-      ],
-    },
-    {
-      title: 'System',
-      items: [
-        { label: 'Settings', path: '/settings', icon: Settings },
       ],
     },
   ];
@@ -112,7 +102,7 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
         }}
       >
         <NavLink
-          to={role === 'ADMIN' ? '/admin/dashboard' : '/dashboard'}
+          to={role === 'ADMIN' ? '/admin/scholarships' : '/dashboard'}
           style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2, 8px)', textDecoration: 'none' }}
         >
           {/* Geometric mark: book & checkmark motif */}
@@ -155,36 +145,6 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
           </button>
         )}
       </div>
-
-      {/* Role Switcher banner for evaluators */}
-      {!isCollapsed ? (
-        <div style={{ padding: 'var(--space-3, 12px) var(--space-4, 16px)', borderBottom: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface-sunken)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-            <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Active View: {role}
-            </span>
-            <button
-              onClick={() => switchRole(role === 'ADMIN' ? 'STUDENT' : 'ADMIN')}
-              className="btn-link"
-              style={{ fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--color-primary)', fontWeight: 600 }}
-              title="Toggle between Student and Admin perspective"
-            >
-              <Repeat className="w-3 h-3" />
-              Switch to {role === 'ADMIN' ? 'Student' : 'Admin'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div style={{ padding: '8px 0', display: 'flex', justifyContent: 'center', borderBottom: '1px solid var(--color-border)' }}>
-          <button
-            onClick={() => switchRole(role === 'ADMIN' ? 'STUDENT' : 'ADMIN')}
-            className="btn-icon btn-icon-sm"
-            title={`Switch to ${role === 'ADMIN' ? 'Student' : 'Admin'} mode`}
-          >
-            <Repeat className="w-4 h-4 text-brand" />
-          </button>
-        </div>
-      )}
 
       {/* Navigation Links */}
       <div style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-3, 12px) 0' }}>
@@ -298,22 +258,33 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
             </div>
           </div>
         ) : (
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: 'var(--radius-pill)',
-              backgroundColor: 'var(--color-primary-tint)',
-              color: 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 600,
-              fontSize: '0.8125rem',
-            }}
-            title={user?.name}
-          >
-            {user?.name ? user.name.charAt(0) : 'U'}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+            <div
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: 'var(--radius-pill)',
+                backgroundColor: 'var(--color-primary-tint)',
+                color: 'var(--color-primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 600,
+                fontSize: '0.8125rem',
+              }}
+              title={user?.name}
+            >
+              {user?.name ? user.name.charAt(0) : 'U'}
+            </div>
+            <button
+              onClick={logout}
+              className="btn-icon btn-icon-sm"
+              aria-label="Logout"
+              title="Log out"
+              style={{ color: 'var(--color-text-muted)' }}
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         )}
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, User, AlertCircle } from 'lucide-react';
 import Input from '../ui/Input';
 import Button from '../ui/Button';
@@ -217,9 +217,9 @@ const RegisterForm = () => {
       <div className="mt-6 text-center">
         <p className="text-body text-text-secondary">
           Already have an account?{' '}
-          <a href="/login" className="text-text-link hover:underline font-medium">
+          <Link to="/login" className="text-text-link hover:underline font-medium">
             Sign in
-          </a>
+          </Link>
         </p>
       </div>
     </div>

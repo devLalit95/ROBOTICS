@@ -3,16 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import {
   Menu,
   Search,
-  Bell,
   Sun,
   Moon,
   User,
-  Settings,
   LogOut,
   X,
-  Repeat,
-  ShieldCheck,
-  CheckCircle2,
   ChevronDown
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -24,7 +19,7 @@ import { useTheme } from '../../context/ThemeContext';
  */
 const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
   const navigate = useNavigate();
-  const { user, role, switchRole, logout } = useAuth();
+  const { user, role, logout } = useAuth();
   const { theme, toggleTheme, isDark } = useTheme();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,7 +40,7 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      navigate(`/scholarships?search=${encodeURIComponent(searchQuery.trim())}`);
+      navigate(`/scholarships?q=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
 
@@ -136,30 +131,8 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
         </form>
       </div>
 
-      {/* Right Controls: Role badge, Theme Toggle, Notification Bell, User Menu */}
+      {/* Right Controls: Theme Toggle, User Menu */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2, 8px)' }}>
-        {/* Role perspective pill */}
-        <button
-          onClick={() => switchRole(role === 'ADMIN' ? 'STUDENT' : 'ADMIN')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '4px 10px',
-            borderRadius: 'var(--radius-pill)',
-            backgroundColor: role === 'ADMIN' ? 'var(--color-warning-tint)' : 'var(--color-primary-tint)',
-            color: role === 'ADMIN' ? 'var(--color-warning)' : 'var(--color-primary)',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            border: 'none',
-          }}
-          title="Click to toggle between Student and Admin perspective"
-        >
-          <Repeat className="w-3.5 h-3.5" />
-          <span>{role === 'ADMIN' ? 'Admin View' : 'Student View'}</span>
-        </button>
-
         {/* Theme Toggle Button */}
         <button
           onClick={toggleTheme}
@@ -168,28 +141,6 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
           title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {isDark ? <Sun className="w-4 h-4 text-warning" /> : <Moon className="w-4 h-4 text-secondary" />}
-        </button>
-
-        {/* Notification Bell */}
-        <button
-          onClick={() => navigate('/notifications')}
-          className="btn-icon btn-icon-sm"
-          aria-label="Notifications"
-          title="Notifications"
-          style={{ position: 'relative' }}
-        >
-          <Bell className="w-4 h-4 text-secondary" />
-          <span
-            style={{
-              position: 'absolute',
-              top: '6px',
-              right: '6px',
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              backgroundColor: 'var(--color-warning)',
-            }}
-          />
         </button>
 
         {/* User Avatar & Dropdown */}
@@ -283,43 +234,6 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
                 >
                   <User className="w-4 h-4 mr-2 text-secondary" />
                   My Profile
-                </button>
-
-                <button
-                  onClick={() => {
-                    setIsUserMenuOpen(false);
-                    navigate('/settings');
-                  }}
-                  className="btn-ghost"
-                  style={{
-                    width: '100%',
-                    justifyContent: 'flex-start',
-                    padding: '8px 16px',
-                    fontSize: '0.8125rem',
-                    height: '36px',
-                  }}
-                >
-                  <Settings className="w-4 h-4 mr-2 text-secondary" />
-                  Account Settings
-                </button>
-
-                <button
-                  onClick={() => {
-                    switchRole(role === 'ADMIN' ? 'STUDENT' : 'ADMIN');
-                    setIsUserMenuOpen(false);
-                  }}
-                  className="btn-ghost"
-                  style={{
-                    width: '100%',
-                    justifyContent: 'flex-start',
-                    padding: '8px 16px',
-                    fontSize: '0.8125rem',
-                    height: '36px',
-                    color: 'var(--color-primary)',
-                  }}
-                >
-                  <Repeat className="w-4 h-4 mr-2" />
-                  Switch to {role === 'ADMIN' ? 'Student' : 'Admin'} Mode
                 </button>
               </div>
 

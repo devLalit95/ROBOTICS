@@ -130,25 +130,33 @@ function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evalu
 }
 
 export default function PublishedCatalogPage() {
-  const [input, setInput] = useState('');
-  const [query, setQuery] = useState({ q: '', page: 0 });
-  const [list, setList] = useState(null);
-  const [listError, setListError] = useState('');
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('id');
+  const q = params.get('q') ?? params.get('search') ?? '';
+  const sort = params.get('sort') ?? '';
+  const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
+
+  const [input, setInput] = useState(q);
+  const [list, setList] = useState(null);
+  const [listError, setListError] = useState('');
   const [detailState, setDetailState] = useState(null);
   const [view, setView] = useState(null);
   const detail = detailState?.id === selectedId ? detailState.detail : null;
   const detailError = detailState?.id === selectedId ? detailState.error : '';
 
   useEffect(() => {
+    setInput(q);
+  }, [q]);
+
+  useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams(query);
-    catalogRequest(`/scholarships?${params}`, { signal: controller.signal })
+    const apiParams = new URLSearchParams({ q, page: String(page) });
+    if (sort) apiParams.set('sort', sort);
+    catalogRequest(`/scholarships?${apiParams}`, { signal: controller.signal })
       .then(setList)
       .catch((error) => { if (!controller.signal.aborted) setListError(error.message); });
     return () => controller.abort();
-  }, [query]);
+  }, [q, sort, page]);
 
   useEffect(() => {
     if (!selectedId) return undefined;
@@ -161,10 +169,23 @@ export default function PublishedCatalogPage() {
     return () => controller.abort();
   }, [selectedId]);
 
-  function search(q, page) {
+  function updateParams(changes = {}) {
+    const next = new URLSearchParams();
+    const nextQ = 'q' in changes ? changes.q : q;
+    const nextSort = 'sort' in changes ? changes.sort : sort;
+    const nextPage = 'page' in changes ? changes.page : page;
+    const nextId = 'id' in changes ? changes.id : selectedId;
+    if (nextQ) next.set('q', nextQ);
+    if (nextSort) next.set('sort', nextSort);
+    if (nextPage > 0) next.set('page', String(nextPage));
+    if (nextId) next.set('id', nextId);
+    setParams(next);
+  }
+
+  function search(newQ) {
     setList(null);
     setListError('');
-    setQuery({ q, page });
+    updateParams({ q: newQ.trim(), page: 0, id: undefined });
   }
 
   async function check(versionId, applicationType) {
@@ -185,7 +206,7 @@ export default function PublishedCatalogPage() {
 
   return (
     <AppShell title="Browse Scholarships">
-      <form className="card space-y-4" onSubmit={(event) => { event.preventDefault(); search(input, 0); }}>
+      <form className="card space-y-4" onSubmit={(event) => { event.preventDefault(); search(input); }}>
         <Input name="q" label="Search published scholarships" type="search"
           value={input} maxLength={200} onChange={(event) => setInput(event.target.value)} />
         <Button type="submit">Search</Button>
@@ -197,7 +218,7 @@ export default function PublishedCatalogPage() {
         <ul className="space-y-4">
           {list.items.map((item) => (
             <li key={item.id} className="card">
-              <Button variant="link" onClick={() => setParams({ id: item.id })}>{item.title}</Button>
+              <Button variant="link" onClick={() => updateParams({ id: item.id })}>{item.title}</Button>
               <p>{item.provider} · {item.academicYear} · {describeCode(item.availability)}</p>
               {item.provenance === 'DEMO' && <strong>Demo policy</strong>}
               {item.summary && <p>{item.summary}</p>}
@@ -207,9 +228,9 @@ export default function PublishedCatalogPage() {
       )}
       {list?.totalPages > 1 && (
         <nav aria-label="Catalog pages">
-          <Button disabled={list.page === 0} onClick={() => search(query.q, list.page - 1)}>Previous</Button>
-          <span> Page {list.page + 1} of {list.totalPages} </span>
-          <Button disabled={list.page + 1 >= list.totalPages} onClick={() => search(query.q, list.page + 1)}>Next</Button>
+          <Button disabled={page === 0} onClick={() => updateParams({ page: page - 1 })}>Previous</Button>
+          <span> Page {page + 1} of {list.totalPages} </span>
+          <Button disabled={page + 1 >= list.totalPages} onClick={() => updateParams({ page: page + 1 })}>Next</Button>
         </nav>
       )}
       {detailError && <p role="alert">{detailError}</p>}
