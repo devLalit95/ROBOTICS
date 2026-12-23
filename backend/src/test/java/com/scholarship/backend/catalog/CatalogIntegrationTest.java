@@ -36,6 +36,7 @@ class CatalogIntegrationTest {
     @Autowired CatalogVersionRepository versions;
     @Autowired CatalogScholarshipRepository scholarships;
     @Autowired StudentProfileRepository profiles;
+    @Autowired SavedScholarshipRepository bookmarks;
 
     private User admin;
     private User student;
@@ -48,10 +49,54 @@ class CatalogIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        bookmarks.deleteAll();
         versions.deleteAll();
         scholarships.deleteAll();
         profiles.deleteAll();
         users.deleteAll();
+    }
+
+    @Test
+    void bookmarksAreIdempotentPrivateAndFollowPublishedRevisions() throws Exception {
+        var draft = create(draft());
+        String id = draft.path("id").asText();
+        String scholarship = draft.path("scholarshipId").asText();
+        String savedPath = "/api/v1/saved";
+        String bookmark = savedPath + "/" + scholarship;
+        User other = addUser("other-bookmark-student@example.test", User.Role.STUDENT);
+        mvc.perform(get(savedPath)).andExpect(status().isUnauthorized());
+        as(admin, get(savedPath)).andExpect(status().isForbidden());
+        as(student, put(bookmark)).andExpect(status().isNotFound());
+        read(as(admin, post(VERSIONS + id + "/publish").contentType(MediaType.APPLICATION_JSON)
+                .content(lock(draft))).andExpect(status().isOk()));
+
+        as(student, put(bookmark)).andExpect(status().isNoContent());
+        as(student, put(bookmark)).andExpect(status().isNoContent());
+        as(other, delete(bookmark)).andExpect(status().isNoContent());
+        as(other, get(savedPath)).andExpect(jsonPath("$.totalElements").value(0));
+        as(other, get(CATALOG + "/" + scholarship)).andExpect(jsonPath("$.saved").value(false));
+        as(student, get(CATALOG + "/" + scholarship)).andExpect(jsonPath("$.saved").value(true));
+        as(student, get(savedPath)).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].status").value("CURRENT"))
+                .andExpect(jsonPath("$.items[0].currentVersionId").value(id));
+
+        JsonNode clone = read(as(admin, post(ADMIN + "/scholarships/" + scholarship + "/versions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.createObjectNode().put("cloneVersionId", id).toString())).andExpect(status().isCreated()));
+        String cloneId = clone.path("id").asText();
+        JsonNode published = read(as(admin, post(VERSIONS + cloneId + "/publish")
+                .contentType(MediaType.APPLICATION_JSON).content(lock(clone))).andExpect(status().isOk()));
+        as(student, get(savedPath)).andExpect(jsonPath("$.items[0].status").value("UPDATED"))
+                .andExpect(jsonPath("$.items[0].currentVersionId").value(cloneId));
+
+        as(admin, post(VERSIONS + cloneId + "/archive").contentType(MediaType.APPLICATION_JSON)
+                .content(lock(published))).andExpect(status().isOk());
+        as(student, get(savedPath)).andExpect(jsonPath("$.items[0].status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.items[0].currentVersionId").isEmpty());
+        as(other, put(bookmark)).andExpect(status().isNotFound());
+        as(student, delete(bookmark)).andExpect(status().isNoContent());
+        as(student, delete(bookmark)).andExpect(status().isNoContent());
+        as(student, get(savedPath)).andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test

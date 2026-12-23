@@ -1,8 +1,8 @@
-import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   BookOpen,
+  Bookmark,
   CheckCircle2,
   SlidersHorizontal,
   Sparkles,
@@ -18,7 +18,6 @@ import {
   Bot,
   ClipboardList,
   ChevronLeft,
-  ChevronRight,
   LogOut,
   Repeat
 } from 'lucide-react';
@@ -38,6 +37,7 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
       items: [
         { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
         { label: 'Browse Scholarships', path: '/scholarships', icon: BookOpen },
+        { label: 'Saved Scholarships', path: '/saved', icon: Bookmark },
         { label: 'Eligibility Checker', path: '/eligibility', icon: CheckCircle2 },
         { label: 'What-If Simulator', path: '/simulator', icon: SlidersHorizontal },
         { label: 'AI Assistant', path: '/assistant', icon: Sparkles, badge: 'AI' },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
@@ -24,16 +24,45 @@ function Condition({ result }) {
 
 function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evaluation, error }) {
   const [applicationType, setApplicationType] = useState('');
+  const [saved, setSaved] = useState(detail.saved);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const { policy } = detail;
+
+  async function toggleSaved() {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await catalogRequest(`/saved/${detail.id}`, { method: saved ? 'DELETE' : 'PUT' });
+      setSaved(!saved);
+    } catch (failure) {
+      setSaveError(failure.message);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <section className="card space-y-4" aria-label="Scholarship details">
       <h2>{policy.title}</h2>
+      <Button variant="outline" loading={saving} onClick={toggleSaved}>
+        {saved ? 'Remove bookmark' : 'Save scholarship'}
+      </Button>
+      {saveError && <p role="alert">{saveError}</p>}
       <p>{policy.description || policy.summary}</p>
       {policy.benefitText && <p>{policy.benefitText}</p>}
       <p>Application window: {describeCode(detail.availability)}{policy.deadline && ` · Deadline ${policy.deadline}`}</p>
       {policy.provenance === 'DEMO' && <p><strong>Demo policy</strong> · {policy.demoReferenceText}</p>}
       {policy.sourceUrl && <a href={policy.sourceUrl} target="_blank" rel="noreferrer">{policy.sourceTitle}</a>}
+      {policy.sourceReviewedAt && <p>Source reviewed on {policy.sourceReviewedAt}</p>}
+      {policy.documentRequirements?.length > 0 && (
+        <section aria-label="Document requirements">
+          <h3>Document requirements</h3>
+          <ul>{policy.documentRequirements.map((item) => (
+            <li key={item.documentTypeCode}>{item.label} · {item.required ? 'Required' : 'Optional'}</li>
+          ))}</ul>
+        </section>
+      )}
       {policy.officialApplicationUrl && (
         <p><a href={policy.officialApplicationUrl} target="_blank" rel="noreferrer">Official application website</a></p>
       )}
@@ -73,10 +102,12 @@ export default function PublishedCatalogPage() {
   const [query, setQuery] = useState({ q: '', page: 0 });
   const [list, setList] = useState(null);
   const [listError, setListError] = useState('');
-  const [selection, setSelection] = useState(null);
-  const [detail, setDetail] = useState(null);
-  const [detailError, setDetailError] = useState('');
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get('id');
+  const [detailState, setDetailState] = useState(null);
   const [view, setView] = useState(null);
+  const detail = detailState?.id === selectedId ? detailState.detail : null;
+  const detailError = detailState?.id === selectedId ? detailState.error : '';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,25 +119,20 @@ export default function PublishedCatalogPage() {
   }, [query]);
 
   useEffect(() => {
-    if (!selection) return undefined;
+    if (!selectedId) return undefined;
     const controller = new AbortController();
-    catalogRequest(`/scholarships/${selection.id}`, { signal: controller.signal })
-      .then(setDetail)
-      .catch((error) => { if (!controller.signal.aborted) setDetailError(error.message); });
+    catalogRequest(`/scholarships/${encodeURIComponent(selectedId)}`, { signal: controller.signal })
+      .then((detail) => setDetailState({ id: selectedId, detail }))
+      .catch((error) => {
+        if (!controller.signal.aborted) setDetailState({ id: selectedId, error: error.message });
+      });
     return () => controller.abort();
-  }, [selection]);
+  }, [selectedId]);
 
   function search(q, page) {
     setList(null);
     setListError('');
     setQuery({ q, page });
-  }
-
-  function select(id) {
-    setSelection({ id });
-    setDetail(null);
-    setDetailError('');
-    setView(null);
   }
 
   async function check(versionId, applicationType) {
@@ -139,7 +165,7 @@ export default function PublishedCatalogPage() {
         <ul className="space-y-4">
           {list.items.map((item) => (
             <li key={item.id} className="card">
-              <Button variant="link" onClick={() => select(item.id)}>{item.title}</Button>
+              <Button variant="link" onClick={() => setParams({ id: item.id })}>{item.title}</Button>
               <p>{item.provider} · {item.academicYear} · {describeCode(item.availability)}</p>
               {item.provenance === 'DEMO' && <strong>Demo policy</strong>}
               {item.summary && <p>{item.summary}</p>}
@@ -155,7 +181,7 @@ export default function PublishedCatalogPage() {
         </nav>
       )}
       {detailError && <p role="alert">{detailError}</p>}
-      {selection && !detail && !detailError && <p role="status">Loading scholarship details…</p>}
+      {selectedId && !detail && !detailError && <p role="status">Loading scholarship details…</p>}
       {detail && <ScholarshipPolicy key={detail.versionId} detail={detail} check={check} clearEvaluation={() => setView(null)}
         isEvaluating={currentView?.loading} evaluation={currentView?.evaluation} error={currentView?.error} />}
     </AppShell>

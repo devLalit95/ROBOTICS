@@ -5,6 +5,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +18,8 @@ interface CatalogVersionRepository extends JpaRepository<CatalogVersion, UUID> {
     Optional<ParentId> parentId(UUID id);
 
     Optional<CatalogVersion> findByScholarshipIdAndStatus(UUID id, CatalogVersion.Status status);
+
+    List<CatalogVersion> findAllByScholarshipIdInAndStatus(List<UUID> ids, CatalogVersion.Status status);
 
     Optional<CatalogVersion> findByIdAndStatus(UUID id, CatalogVersion.Status status);
 

@@ -41,6 +41,7 @@ class CatalogService {
     private final CatalogScholarshipRepository scholarships;
     private final CatalogVersionRepository versions;
     private final UserRepository users;
+    private final SavedScholarshipRepository bookmarks;
     private final StudentProfileRepository profiles;
     private final ObjectMapper json;
     private final EligibilityEngine engine = new EligibilityEngine();
@@ -59,7 +60,7 @@ class CatalogService {
                    String summary, LocalDate deadline, EligibilityEngine.Availability availability) {}
 
     record Detail(UUID id, UUID versionId, String slug, int revision,
-                  EligibilityEngine.Availability availability, CatalogDraft policy) {}
+                  EligibilityEngine.Availability availability, CatalogDraft policy, boolean saved) {}
 
     record ListPage<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
         static <T> ListPage<T> from(Page<T> page) {
@@ -92,11 +93,12 @@ class CatalogService {
         }));
     }
 
-    public Detail current(UUID scholarshipId) {
+    public Detail current(UUID scholarshipId, String email) {
         var version = versions.findByScholarshipIdAndStatus(scholarshipId, PUBLISHED)
                 .orElseThrow(() -> new ResourceNotFoundException("Published scholarship was not found."));
         return new Detail(scholarshipId, version.getId(), version.getScholarship().getSlug(),
-                version.getRevision(), availability(version.getDraft(), today()), version.getDraft());
+                version.getRevision(), availability(version.getDraft(), today()), version.getDraft(),
+                bookmarks.existsByStudentEmailAndScholarshipId(email, scholarshipId));
     }
 
     public VersionView get(UUID versionId) {

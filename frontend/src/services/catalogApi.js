@@ -1,10 +1,8 @@
-import authService from './authService';
-
-const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
+import authService, { API_BASE_URL } from './authService';
 
 export async function catalogRequest(path, { method = 'GET', body, signal } = {}) {
   const token = authService.getToken();
-  const response = await fetch(`${apiBase}/v1${path}`, {
+  const response = await fetch(`${API_BASE_URL}/v1${path}`, {
     method,
     signal,
     headers: {
@@ -18,7 +16,7 @@ export async function catalogRequest(path, { method = 'GET', body, signal } = {}
   if (response.status === 403) {
     throw new Error(path.startsWith('/admin/')
       ? 'An administrator account is required.'
-      : 'Sign in with a student account to check your eligibility.');
+      : 'A student account is required for this action.');
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null);
