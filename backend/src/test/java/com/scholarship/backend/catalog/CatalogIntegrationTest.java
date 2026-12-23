@@ -1,0 +1,248 @@
+package com.scholarship.backend.catalog;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.scholarship.backend.entity.User;
+import com.scholarship.backend.repository.StudentProfileRepository;
+import com.scholarship.backend.repository.UserRepository;
+import com.scholarship.backend.security.JwtService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class CatalogIntegrationTest {
+    private static final String ADMIN = "/api/v1/admin";
+    private static final String VERSIONS = ADMIN + "/versions/";
+    private static final String CATALOG = "/api/v1/scholarships";
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired UserRepository users;
+    @Autowired JwtService jwt;
+    @Autowired CatalogVersionRepository versions;
+    @Autowired CatalogScholarshipRepository scholarships;
+    @Autowired StudentProfileRepository profiles;
+
+    private User admin;
+    private User student;
+
+    @BeforeEach
+    void createUsers() {
+        admin = addUser("catalog-admin@example.test", User.Role.ADMIN);
+        student = addUser("catalog-student@example.test", User.Role.STUDENT);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        versions.deleteAll();
+        scholarships.deleteAll();
+        profiles.deleteAll();
+        users.deleteAll();
+    }
+
+    @Test
+    void publishesAndRevisesAReviewedDemoBeforeArchivingIt() throws Exception {
+        JsonNode initial = create(draft());
+        String id = initial.path("id").asText();
+        String scholarship = initial.path("scholarshipId").asText();
+        as(student, get(CATALOG)).andExpect(jsonPath("$.totalElements").value(0));
+        as(student, get(CATALOG + "/" + scholarship)).andExpect(status().isNotFound());
+        as(admin, post(VERSIONS + id + "/validate")).andExpect(jsonPath("$.publishable").value(true));
+        as(admin, post(VERSIONS + id + "/preview").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"syntheticProfile\":{\"annualFamilyIncome\":250000}}"))
+                .andExpect(jsonPath("$.synthetic").value(true))
+                .andExpect(jsonPath("$.evaluation.eligibilityStatus").value("POTENTIALLY_ELIGIBLE"));
+
+        JsonNode published = read(as(admin, post(VERSIONS + id + "/publish")
+                .contentType(MediaType.APPLICATION_JSON).content(lock(initial)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PUBLISHED")));
+        as(student, get(CATALOG).param("q", "policy")).andExpect(jsonPath("$.items[0].provenance").value("DEMO"));
+        as(student, get(CATALOG).param("q", "%")).andExpect(jsonPath("$.totalElements").value(0));
+        as(student, get(CATALOG + "/" + scholarship)).andExpect(jsonPath("$.versionId").value(id));
+        as(admin, put(VERSIONS + id).contentType(MediaType.APPLICATION_JSON).content(edit(published, draft())))
+                .andExpect(status().isConflict());
+
+        JsonNode clone = read(as(admin, post(ADMIN + "/scholarships/" + scholarship + "/versions")
+                .contentType(MediaType.APPLICATION_JSON).content(json.createObjectNode().put("cloneVersionId", id).toString()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.revision").value(2)));
+        String cloneId = clone.path("id").asText();
+        JsonNode updated = read(as(admin, put(VERSIONS + cloneId).contentType(MediaType.APPLICATION_JSON)
+                .content(edit(clone, draft().put("title", "Revised demo policy")))).andExpect(status().isOk()));
+        as(admin, post(VERSIONS + cloneId + "/publish").contentType(MediaType.APPLICATION_JSON).content(lock(clone)))
+                .andExpect(status().isConflict());
+        JsonNode replacement = read(as(admin, post(VERSIONS + cloneId + "/publish")
+                .contentType(MediaType.APPLICATION_JSON).content(lock(updated))).andExpect(status().isOk()));
+        as(admin, get(VERSIONS + id)).andExpect(jsonPath("$.status").value("SUPERSEDED"))
+                .andExpect(jsonPath("$.draft.title").value("Demo policy"));
+        as(student, get(CATALOG + "/" + scholarship)).andExpect(jsonPath("$.versionId").value(cloneId));
+        as(admin, post(VERSIONS + cloneId + "/archive").contentType(MediaType.APPLICATION_JSON).content(lock(replacement)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ARCHIVED"));
+        as(student, get(CATALOG + "/" + scholarship)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsUnreviewedEvidenceAndKeepsDraftOutOfCatalog() throws Exception {
+        var draft = draft();
+        ((ObjectNode) draft.path("rulesJson").path("source")).put("excerpt", "Unreviewed text");
+        JsonNode initial = create(draft);
+        String path = VERSIONS + initial.path("id").asText();
+        as(admin, post(path + "/validate")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.publishable").value(false));
+        as(admin, post(path + "/publish").contentType(MediaType.APPLICATION_JSON).content(lock(initial)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        as(student, get(CATALOG)).andExpect(jsonPath("$.totalElements").value(0));
+        as(admin, delete(path).param("lockVersion", initial.path("lockVersion").asText()))
+                .andExpect(status().isNoContent());
+        as(admin, get(path)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsMalformedDraftsAndEnforcesBackendRoles() throws Exception {
+        mvc.perform(get(ADMIN + "/scholarships")).andExpect(status().isUnauthorized());
+        as(student, get(ADMIN + "/scholarships")).andExpect(status().isForbidden());
+        String token = jwt.generateToken(admin);
+        admin.setStatus(false);
+        users.saveAndFlush(admin);
+        mvc.perform(get(ADMIN + "/scholarships").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+        as(student, get(CATALOG).param("size", "51")).andExpect(status().isBadRequest());
+        as(student, get(CATALOG + "/not-a-uuid")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void invalidRuleAndReversedDatesFailBeforeDraftIsSaved() throws Exception {
+        ObjectNode invalidRules = draft();
+        ((ObjectNode) invalidRules.path("rulesJson")).put("operator", "NO_SUCH_OPERATOR");
+        as(admin, createRequest(invalidRules)).andExpect(status().isBadRequest());
+        as(admin, createRequest(draft().put("startDate", "2027-02-01").put("deadline", "2027-01-01")))
+                .andExpect(status().isBadRequest());
+        as(admin, get(ADMIN + "/scholarships")).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void evaluatesOnlyTheAuthenticatedStudentsCurrentProfileAndCurrentPolicy() throws Exception {
+        JsonNode initial = create(draft());
+        String versionId = initial.path("id").asText();
+        String evaluate = "/api/v1/eligibility/evaluate";
+        String payload = json.createObjectNode().put("versionId", versionId).toString();
+        as(student, post(evaluate).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isNotFound());
+        JsonNode published = read(as(admin, post(VERSIONS + versionId + "/publish")
+                .contentType(MediaType.APPLICATION_JSON).content(lock(initial))).andExpect(status().isOk()));
+        as(admin, post(evaluate).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isForbidden());
+        as(student, post(evaluate).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(jsonPath("$.eligibilityStatus").value("MORE_INFORMATION_REQUIRED"))
+                .andExpect(jsonPath("$.missingProfileFields[0]").value("annualFamilyIncome"));
+        as(student, post("/api/students/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"annualFamilyIncome\":0}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(student.getId()));
+        as(student, post(evaluate).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(jsonPath("$.eligibilityStatus").value("POTENTIALLY_ELIGIBLE"))
+                .andExpect(jsonPath("$.resultTree.actual").value(0));
+        var otherStudent = addUser("catalog-other@example.test", User.Role.STUDENT);
+        as(otherStudent, get("/api/students/me")).andExpect(status().isNotFound());
+        as(otherStudent, post(evaluate).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(jsonPath("$.eligibilityStatus").value("MORE_INFORMATION_REQUIRED"));
+        as(admin, get("/api/students/me")).andExpect(status().isForbidden());
+        as(student, put("/api/students/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"annualFamilyIncome\":250001}")).andExpect(status().isOk());
+        as(student, post(evaluate).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(jsonPath("$.eligibilityStatus").value("NOT_ELIGIBLE"));
+        as(admin, post(VERSIONS + versionId + "/archive").contentType(MediaType.APPLICATION_JSON)
+                .content(lock(published))).andExpect(status().isOk());
+        as(student, post(evaluate).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void preservesExactRuleAmountsThroughJsonPersistence() throws Exception {
+        var draft = draft();
+        var preciseAmount = new java.math.BigDecimal("250000.00000000001");
+        ((ObjectNode) draft.path("rulesJson")).put("value", preciseAmount);
+        JsonNode initial = create(draft);
+        String id = initial.path("id").asText();
+        String response = as(admin, get(VERSIONS + id)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(json.readTree(response).at("/draft/rulesJson/value").decimalValue())
+                .isEqualByComparingTo(preciseAmount);
+    }
+
+    private User addUser(String email, User.Role role) {
+        return users.save(User.builder().email(email).role(role).name("Catalog test")
+                .mobile("9876543210").password("unused-in-this-test").build());
+    }
+
+    private ResultActions as(User user, MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.generateToken(user)));
+    }
+
+    private JsonNode create(ObjectNode draft) throws Exception {
+        return read(as(admin, createRequest(draft)).andExpect(status().isCreated()));
+    }
+
+    private MockHttpServletRequestBuilder createRequest(ObjectNode draft) {
+        var payload = json.createObjectNode().put("slug", "demo-policy");
+        payload.set("draft", draft);
+        return post(ADMIN + "/scholarships").contentType(MediaType.APPLICATION_JSON).content(payload.toString());
+    }
+
+    private JsonNode read(ResultActions response) throws Exception {
+        return json.readTree(response.andReturn().getResponse().getContentAsString());
+    }
+
+    private String lock(JsonNode version) {
+        return json.createObjectNode().put("lockVersion", version.path("lockVersion").asLong()).toString();
+    }
+
+    private String edit(JsonNode version, ObjectNode draft) {
+        var payload = json.createObjectNode().put("lockVersion", version.path("lockVersion").asLong());
+        payload.set("draft", draft);
+        return payload.toString();
+    }
+
+    private ObjectNode draft() throws Exception {
+        return (ObjectNode) json.readTree("""
+                {
+                  "title": "Demo policy",
+                  "provider": "Demo institution",
+                  "academicYear": "2026-27",
+                  "summary": "Synthetic scholarship policy.",
+                  "providerType": "INSTITUTION",
+                  "provenance": "DEMO",
+                  "sourceTitle": "Demo guideline",
+                  "sourceReviewedAt": "2025-01-01",
+                  "demoReferenceText": "Income cannot exceed INR 250,000.",
+                  "documentRequirementsReviewed": true,
+                  "documentRequirements": [],
+                  "rulesJson": {
+                    "id": "income",
+                    "label": "Income at most INR 250,000",
+                    "field": "annualFamilyIncome",
+                    "operator": "LTE",
+                    "value": 250000,
+                    "source": {
+                      "title": "Demo guideline",
+                      "section": "Income",
+                      "excerpt": "Income cannot exceed INR 250,000.",
+                      "demoReference": true
+                    }
+                  }
+                }
+                """);
+    }
+}

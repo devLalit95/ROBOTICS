@@ -1,14 +1,16 @@
 package com.scholarship.backend.controller;
 
 import com.scholarship.backend.dto.StudentProfileDTO;
+import com.scholarship.backend.entity.User;
+import com.scholarship.backend.exception.UnauthorizedException;
+import com.scholarship.backend.repository.UserRepository;
 import com.scholarship.backend.service.StudentProfileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.Map;
 
 @RestController
@@ -18,50 +20,56 @@ import java.util.Map;
 public class StudentProfileController {
 
     private final StudentProfileService studentProfileService;
+    private final UserRepository users;
 
     @GetMapping("/me")
     public ResponseEntity<StudentProfileDTO> getCurrentStudentProfile(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        // In a real implementation, you would get the user ID from the JWT token
-        // For now, we'll assume it's passed in the request or use a default
-        Long userId = 1L; // This should be extracted from the JWT token
+            Principal principal) {
+        Long userId = studentId(principal);
         return ResponseEntity.ok(studentProfileService.getStudentProfileByUserId(userId));
     }
 
     @PostMapping("/me")
     public ResponseEntity<StudentProfileDTO> createStudentProfile(
-            @AuthenticationPrincipal UserDetails userDetails,
+            Principal principal,
             @Valid @RequestBody StudentProfileDTO profileDTO) {
-        Long userId = 1L; // This should be extracted from the JWT token
+        Long userId = studentId(principal);
         StudentProfileDTO created = studentProfileService.createStudentProfile(userId, profileDTO);
         return ResponseEntity.ok(created);
     }
 
     @PutMapping("/me")
     public ResponseEntity<StudentProfileDTO> updateStudentProfile(
-            @AuthenticationPrincipal UserDetails userDetails,
+            Principal principal,
             @Valid @RequestBody StudentProfileDTO profileDTO) {
-        Long userId = 1L; // This should be extracted from the JWT token
+        Long userId = studentId(principal);
         StudentProfileDTO updated = studentProfileService.updateStudentProfile(userId, profileDTO);
         return ResponseEntity.ok(updated);
     }
 
     @DeleteMapping("/me")
     public ResponseEntity<Map<String, String>> deleteStudentProfile(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        Long userId = 1L; // This should be extracted from the JWT token
+            Principal principal) {
+        Long userId = studentId(principal);
         studentProfileService.deleteStudentProfile(userId);
         return ResponseEntity.ok(Map.of("message", "Student profile deleted successfully"));
     }
 
     @GetMapping("/me/completion")
     public ResponseEntity<Map<String, Object>> getProfileCompletion(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        Long userId = 1L; // This should be extracted from the JWT token
+            Principal principal) {
+        Long userId = studentId(principal);
         int completionPercentage = studentProfileService.calculateProfileCompletion(userId);
         return ResponseEntity.ok(Map.of(
                 "completionPercentage", completionPercentage,
                 "hasProfile", studentProfileService.hasStudentProfile(userId)
         ));
+    }
+
+    private Long studentId(Principal principal) {
+        return users.findByEmail(principal.getName())
+                .filter(user -> user.isEnabled() && user.getRole() == User.Role.STUDENT)
+                .orElseThrow(() -> new UnauthorizedException("Student account is unavailable."))
+                .getId();
     }
 }

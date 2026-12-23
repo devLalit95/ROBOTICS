@@ -28,7 +28,7 @@ public class EligibilityRule {
     @Column(name = "operator", nullable = false)
     private String operator;
     
-    @Column(name = "value", nullable = false)
+    @Column(name = "\"value\"", nullable = false)
     private String value;
     
     @Column(name = "logic_group")

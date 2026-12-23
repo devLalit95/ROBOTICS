@@ -1,0 +1,104 @@
+# Smart Scholarship Eligibility Assistant implementation
+
+Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The initial slice follows §6 and §17.2 and implements the standalone P0 rule engine before its catalog and profile integrations.
+
+## Stack audit
+
+| Component | Verified on this workstation | Remaining work |
+| --- | --- | --- |
+| Frontend | Node 20.20.2, npm 11.19.0, installed React/Vite/MUI/Axios dependencies, HTTP 200 on port 5173, production build passed | Existing lint baseline: 167 errors and 3 warnings. Add Vitest and Playwright coverage in the relevant feature phases. |
+| Backend | JDK 21 installed, Maven wrapper present, Spring Boot 3.2.0. The listener on port 8080 returned HTTP 401 for an unauthenticated /api/health request. | The inherited JAVA_HOME points at JDK 17. Set it to the JDK 21 installation for Maven. Verify application health and full student/admin flows against the revised contracts. |
+| Relational database | PostgreSQL 16.16 accepts connections. Read-only query to the configured myapp database found 11 public tables. Backend tests use H2. | Existing schema uses Hibernate update. Add Flyway migrations, PostgreSQL integration tests, and demo fixtures. |
+| Vector database | Docker and Compose are available. The local Docker cache contains qdrant/qdrant:latest. No Qdrant container or HTTP response on port 6333 during the audit. | Add a pinned Compose definition and test indexing and scoped retrieval in M08. |
+| Python and AI | Python 3.12.3 is installed. No AI service directory or listener on port 8000. The system Python lacks FastAPI, PyMuPDF, sentence-transformers, Qdrant client and pytest. | Add the private FastAPI service, pinned environment, embedding model, and optional LLM configuration when implementing M08/M09. |
+| API docs and storage | Existing REST controllers, with guideline metadata in the catalog. | Add springdoc, private guideline file storage and environment-specific configuration. |
+
+## P0 module inventory
+
+| Module | Repository baseline | Work towards v2.0 |
+| --- | --- | --- |
+| M01 Foundation | Spring validation and error handling, PostgreSQL runtime, H2 test config | Flyway, environment-supplied secrets, health and API error contracts, repeatable demo seeds |
+| M02 Auth | Register, login, refresh, logout, current-user and password reset flows | Verify v2.0 STUDENT/ADMIN permissions, short-lived in-memory session, bootstrap and account status |
+| M03 Profile | Own-profile API resolves the authenticated student and retains the existing education and finance entities | Align nullable typed v2 attributes, validation and the profile editor |
+| M04 Catalog/admin | Versioned draft, preview, validation, publish, clone, archive and discard APIs | Admin screens, uploaded evidence, normalized document requirements, remaining metadata and Flyway |
+| M05 Eligibility | Java rule engine and student evaluation API using the current published version and signed-in student's profile | Complete typed profile mapping and batch recommendations |
+| M06 Discovery and saves | Published-only catalog search, pagination, detail and evaluation in the student browser | Provider/region/availability filters, alternate sorting, recommendations and owner-scoped bookmarks |
+| M07 Preparation | Browser-local application and document simulations | Private version-pinned drafts, availability checklist, recomputed readiness |
+| M08 Knowledge | Guideline metadata/mock upload UI | Private PDF/TXT ingestion, chunking, Qdrant indexing and authorized downloads |
+| M09 AI | Mock assistant responses | Backend routing, scoped evidence retrieval and deterministic fallback |
+| M10 Quality | Monitoring and existing auth/security tests | Audit events, deployment docs, integration and acceptance coverage |
+
+## First implementation slice
+
+- M05 and the structural part of FR-SCH-03 use the Jackson AST shape from SRS §7.5. The Java engine validates rules and evaluates structured facts locally. Evidence association and verification belong to publication in M04.
+- Manual rules store the verification question in the leaf label. The optional fixed age cutoff is `cutoffDate`. A reviewed external reference uses `title`, `url`, `section` and `excerpt`.
+- FR-ELG-01 through FR-ELG-04 are implemented at engine level. The engine reports condition outcomes and relevant missing/manual checks. Application-window calculation follows §7.4.
+- The engine accepts partial facts and an applicationType fact. The second milestone integrates those capabilities with the API.
+
+## Versioned catalog and student evaluation
+
+- **FR-SCH-01–08 in part.** Admins can create and edit drafts, validate dates, evidence and rule trees, preview synthetic profiles, publish, clone and archive. Reviewed public references and inline synthetic references are supported. Publication locks the scholarship row and supersedes the previous version in the same transaction. Draft mutations require the current `lockVersion`.
+- **FR-ELG-05–06 in part.** `POST /api/v1/eligibility/evaluate` accepts `versionId` and optional `applicationType` (`FRESH` or `RENEWAL`). It reads the authenticated student's latest saved profile and returns the outcome tree and independent application-window availability. Legacy profile values without a safe equivalent in the new contract are left unknown. Batch evaluation remains pending.
+- **FR-DIS-01 and detail.** `GET /api/v1/scholarships` supports `q`, `page` and `size`. Student reads resolve published versions only. Open **Browse Scholarships** at `/scholarships` to search, see the current policy, and check eligibility. The page uses the backend response directly.
+- Legacy profile routes used a fixed user ID. These routes now resolve the authenticated student, and legacy JWT requests check whether the account is still enabled. The legacy profile editor still needs to move to the v2.0 profile contract.
+- The new UUID catalog tables coexist with legacy scholarship records. Hibernate creates the catalog tables in development. Flyway, the PostgreSQL partial unique index, data migration, and the catalog administration UI remain pending. Checklist definitions are currently embedded in the policy snapshot and need normalizing before application drafts use them.
+
+### Try the admin workflow
+
+Use an existing enabled admin account and send its access token as a Bearer token. With the updated backend running, post the following body to `/api/v1/admin/scholarships`:
+
+```json
+{
+  "slug": "sample-income-policy",
+  "draft": {
+    "title": "Demo income policy",
+    "provider": "Demo institution",
+    "academicYear": "2026-27",
+    "summary": "Synthetic example for the eligibility walkthrough.",
+    "providerType": "INSTITUTION",
+    "provenance": "DEMO",
+    "sourceTitle": "Demo guideline",
+    "sourceReviewedAt": "2026-12-23",
+    "demoReferenceText": "Annual family income cannot exceed INR 250,000.",
+    "documentRequirementsReviewed": true,
+    "documentRequirements": [],
+    "rulesJson": {
+      "id": "income",
+      "label": "Annual family income at most INR 250,000",
+      "field": "annualFamilyIncome",
+      "operator": "LTE",
+      "value": 250000,
+      "source": {
+        "title": "Demo guideline",
+        "section": "Income",
+        "excerpt": "Annual family income cannot exceed INR 250,000.",
+        "demoReference": true
+      }
+    }
+  }
+}
+```
+
+1. Use the returned `id` as the version identifier. Call `POST /api/v1/admin/versions/{id}/validate` to check publication readiness.
+2. Optional preview uses `POST /api/v1/admin/versions/{id}/preview` with `{"syntheticProfile":{"annualFamilyIncome":250000}}`.
+3. Call `POST /api/v1/admin/versions/{id}/publish` with the returned `lockVersion` in the body. Sign in as a student and open **Browse Scholarships** to see the demo.
+4. To revise a policy, call `POST /api/v1/admin/scholarships/{scholarshipId}/versions` with `{"cloneVersionId":"<published version UUID>"}`. Edit the new draft through `PUT /api/v1/admin/versions/{id}` with `draft` and `lockVersion`, then validate and publish it.
+
+## Local verification
+
+From the repository root:
+
+```bash
+cd backend
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -o clean package
+cd ../frontend
+npm run build
+npm run lint
+```
+
+Omit Maven's `-o` flag if dependencies need downloading. Run lint and build independently so each result is visible.
+
+- Backend clean package passed on Java 21 with 62 tests, including 29 rule-engine cases and 6 catalog integration cases.
+- The 6 catalog integration cases also passed against a temporary PostgreSQL 16 database using Hibernate create-drop. The configured project database was used for a read-only inventory query.
+- Frontend production build and ESLint for the changed frontend files passed. The repository-wide ESLint baseline is 167 errors and 3 warnings. Browser end-to-end coverage is pending.
+- Qdrant and FastAPI integration tests are pending M08/M09.

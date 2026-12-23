@@ -4,6 +4,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import PasswordResetPage from './pages/PasswordResetPage';
 import DashboardPage from './pages/DashboardPage';
+import PublishedCatalogPage from './pages/PublishedCatalogPage';
 import ProfilePage from './pages/ProfilePage';
 import UserManagementPage from './pages/UserManagementPage';
 import ErrorPage from './components/error/ErrorPage';
@@ -17,6 +18,7 @@ function App() {
         <Route path="/forgot-password" element={<PasswordResetPage />} />
         <Route path="/reset-password" element={<PasswordResetPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/scholarships" element={<PublishedCatalogPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin/users" element={<UserManagementPage />} />
         <Route path="/error" element={<ErrorPage />} />
