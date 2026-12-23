@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import Input from '../ui/Input';
 import Button from '../ui/Button';
 import authService from '../../services/authService';
@@ -65,18 +65,9 @@ const LoginForm = () => {
     
     try {
       const response = await authService.login(formData.email, formData.password);
-      console.log('Login successful:', response);
-      
-      // Redirect to dashboard or home page
-      // For now, we'll just stay on the login page but show success
-      setApiError('Login successful! Redirecting...');
-      
-      setTimeout(() => {
-        navigate('/dashboard');
-      }, 1000);
+      window.location.replace(response.user?.role === 'ADMIN' ? '/admin/scholarships' : '/dashboard');
       
     } catch (error) {
-      console.error('Login error:', error);
       const errorMessage = error.response?.data?.message || error.message || 'Login failed. Please try again.';
       setApiError(errorMessage);
     } finally {

@@ -20,7 +20,7 @@ Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The i
 | M01 Foundation | Spring validation and error handling, PostgreSQL runtime, H2 test config | Flyway, environment-supplied secrets, health and API error contracts, repeatable demo seeds |
 | M02 Auth | Register, login, refresh, logout, current-user and password reset flows | Verify v2.0 STUDENT/ADMIN permissions, short-lived in-memory session, bootstrap and account status |
 | M03 Profile | Own-profile API resolves the authenticated student and retains the existing education and finance entities | Align nullable typed v2 attributes, validation and the profile editor |
-| M04 Catalog/admin | Versioned draft, preview, validation, publish, clone, archive and discard APIs | Admin screens, uploaded evidence, normalized document requirements, remaining metadata and Flyway |
+| M04 Catalog/admin | Admin workspace and versioned draft, preview, validation, publish, clone, archive and discard APIs | Uploaded evidence, normalized document requirements, remaining metadata and Flyway |
 | M05 Eligibility | Java rule engine and student evaluation API using the current published version and signed-in student's profile | Complete typed profile mapping and batch recommendations |
 | M06 Discovery and saves | Published-only catalog search, pagination, detail and evaluation in the student browser | Provider/region/availability filters, alternate sorting, recommendations and owner-scoped bookmarks |
 | M07 Preparation | Browser-local application and document simulations | Private version-pinned drafts, availability checklist, recomputed readiness |
@@ -41,11 +41,15 @@ Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The i
 - **FR-ELG-05–06 in part.** `POST /api/v1/eligibility/evaluate` accepts `versionId` and optional `applicationType` (`FRESH` or `RENEWAL`). It reads the authenticated student's latest saved profile and returns the outcome tree and independent application-window availability. Legacy profile values without a safe equivalent in the new contract are left unknown. Batch evaluation remains pending.
 - **FR-DIS-01 and detail.** `GET /api/v1/scholarships` supports `q`, `page` and `size`. Student reads resolve published versions only. Open **Browse Scholarships** at `/scholarships` to search, see the current policy, and check eligibility. The page uses the backend response directly.
 - Legacy profile routes used a fixed user ID. These routes now resolve the authenticated student, and legacy JWT requests check whether the account is still enabled. The legacy profile editor still needs to move to the v2.0 profile contract.
-- The new UUID catalog tables coexist with legacy scholarship records. Hibernate creates the catalog tables in development. Flyway, the PostgreSQL partial unique index, data migration, and the catalog administration UI remain pending. Checklist definitions are currently embedded in the policy snapshot and need normalizing before application drafts use them.
+- The new UUID catalog tables coexist with legacy scholarship records. Hibernate creates the catalog tables in development. Flyway, the PostgreSQL partial unique index and data migration remain pending. Checklist definitions are currently embedded in the policy snapshot and need normalizing before application drafts use them.
 
 ### Try the admin workflow
 
-Use an existing enabled admin account and send its access token as a Bearer token. With the updated backend running, post the following body to `/api/v1/admin/scholarships`:
+Sign in with an existing enabled admin account to open **Manage Scholarships** at `/admin/scholarships`. Search or filter versions by status. Choose **New scholarship** to create a draft, add reviewed source details and the rule tree, then save, validate and optionally preview it with fictional profile data. Publish after validation. Use **Clone as draft** to revise an existing policy, or **Archive** to remove a published policy from student discovery. If another admin edits a version first, the editor keeps the unsaved form and offers **Reload saved version**.
+
+The editor uses JSON for the rule tree and document requirements. The API returns the original numeric rule values as JSON text so that opening and saving a rule keeps its exact thresholds.
+
+To use the API directly, send the admin access token as a Bearer token and post the following sample body to `/api/v1/admin/scholarships`:
 
 ```json
 {
@@ -100,5 +104,5 @@ Omit Maven's `-o` flag if dependencies need downloading. Run lint and build inde
 
 - Backend clean package passed on Java 21 with 62 tests, including 29 rule-engine cases and 6 catalog integration cases.
 - The 6 catalog integration cases also passed against a temporary PostgreSQL 16 database using Hibernate create-drop. The configured project database was used for a read-only inventory query.
-- Frontend production build and ESLint for the changed frontend files passed. The repository-wide ESLint baseline is 167 errors and 3 warnings. Browser end-to-end coverage is pending.
+- Frontend production build and ESLint for the changed frontend files passed. A Chromium smoke test with mocked API responses exercised administrator sign-in, draft validation, synthetic preview, stale-edit recovery, exact decimal round trips, publication, cloning, discard, archive, status filters and access errors. A full browser run against the live backend remains pending.
 - Qdrant and FastAPI integration tests are pending M08/M09.

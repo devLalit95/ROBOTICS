@@ -7,6 +7,7 @@ import DashboardPage from './pages/DashboardPage';
 import PublishedCatalogPage from './pages/PublishedCatalogPage';
 import ProfilePage from './pages/ProfilePage';
 import UserManagementPage from './pages/UserManagementPage';
+import AdminCatalogPage from './pages/AdminCatalogPage';
 import ErrorPage from './components/error/ErrorPage';
 
 function App() {
@@ -20,6 +21,7 @@ function App() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/scholarships" element={<PublishedCatalogPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/admin/scholarships" element={<AdminCatalogPage />} />
         <Route path="/admin/users" element={<UserManagementPage />} />
         <Route path="/error" element={<ErrorPage />} />
         <Route path="/" element={<Navigate to="/login" replace />} />

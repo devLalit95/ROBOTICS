@@ -3,31 +3,9 @@ import { Link } from 'react-router-dom';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
-import authService from '../services/authService';
+import { catalogRequest } from '../services/catalogApi';
 
-const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
 const describeCode = (code) => code?.toLowerCase().replaceAll('_', ' ');
-
-async function catalogRequest(path, { body, signal } = {}) {
-  const token = authService.getToken();
-  const response = await fetch(`${apiBase}/v1${path}`, {
-    method: body ? 'POST' : 'GET',
-    signal,
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  if (response.status === 401) throw new Error('Sign in to use the scholarship catalog.');
-  if (response.status === 403) throw new Error('Sign in with a student account to check your eligibility.');
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    throw new Error(error?.message || 'The catalog request failed. Try again.');
-  }
-  return response.json();
-}
 
 function Condition({ result }) {
   return (
@@ -136,6 +114,7 @@ export default function PublishedCatalogPage() {
     setView(request);
     try {
       const evaluation = await catalogRequest('/eligibility/evaluate', {
+        method: 'POST',
         body: { versionId, applicationType: applicationType || null },
       });
       setView((current) => current === request ? { versionId, evaluation } : current);

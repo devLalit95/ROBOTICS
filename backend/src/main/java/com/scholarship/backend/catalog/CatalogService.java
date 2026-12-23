@@ -1,6 +1,7 @@
 package com.scholarship.backend.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scholarship.backend.eligibility.EligibilityEngine;
@@ -46,7 +47,12 @@ class CatalogService {
 
     record VersionView(UUID id, UUID scholarshipId, String slug, int revision, CatalogVersion.Status status,
                        long lockVersion, Instant publishedAt, EligibilityEngine.Availability availability,
-                       CatalogDraft draft) {}
+                       CatalogDraft draft) {
+        @JsonProperty("rulesJsonText")
+        String rulesJsonText() {
+            return draft.rulesJson() == null ? null : draft.rulesJson().toPrettyString();
+        }
+    }
 
     record Summary(UUID id, UUID versionId, String slug, String title, String provider, String academicYear,
                    CatalogDraft.ProviderType providerType, CatalogDraft.Provenance provenance,

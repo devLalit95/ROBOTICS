@@ -178,7 +178,11 @@ class CatalogIntegrationTest {
         String id = initial.path("id").asText();
         String response = as(admin, get(VERSIONS + id)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        org.assertj.core.api.Assertions.assertThat(json.readTree(response).at("/draft/rulesJson/value").decimalValue())
+        JsonNode view = json.readTree(response);
+        org.assertj.core.api.Assertions.assertThat(view.at("/draft/rulesJson/value").decimalValue())
+                .isEqualByComparingTo(preciseAmount);
+        org.assertj.core.api.Assertions.assertThat(json.readTree(view.path("rulesJsonText").textValue())
+                        .path("value").decimalValue())
                 .isEqualByComparingTo(preciseAmount);
     }
 
