@@ -19,6 +19,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.LocalDate;
+
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -97,6 +100,73 @@ class CatalogIntegrationTest {
         as(student, delete(bookmark)).andExpect(status().isNoContent());
         as(student, delete(bookmark)).andExpect(status().isNoContent());
         as(student, get(savedPath)).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void recommendationsRankCurrentPoliciesAndUseOnlyTheSignedInStudentsFacts() throws Exception {
+        String path = "/api/v1/recommendations";
+        LocalDate today = CatalogService.today();
+        as(student, post("/api/students/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"annualFamilyIncome\":200000}")).andExpect(status().isOk());
+        publishPolicy("later", withDates(draft().put("title", "Later"), today, today.plusDays(15)));
+        publishPolicy("beta", withDates(draft().put("title", "Beta"), today, today.plusDays(2)));
+        publishPolicy("alpha", withDates(draft().put("title", "alpha"), today, today.plusDays(2)));
+        publishPolicy("upcoming", withDates(draft().put("title", "Upcoming"), today.plusDays(1), today.plusDays(2)));
+        publishPolicy("closed", withDates(draft().put("title", "Closed"), today.minusDays(2), today.minusDays(1)));
+        publishPolicy("unknown", draft().put("title", "Unknown dates"));
+
+        ObjectNode missing = withDates(draft().put("title", "Missing information"), today, today);
+        ((ObjectNode) missing.path("rulesJson")).put("field", "graduationPercent").put("value", 75);
+        publishPolicy("missing", missing);
+        ObjectNode failed = withDates(draft().put("title", "Income too high"), today, today);
+        ((ObjectNode) failed.path("rulesJson")).put("value", 100000);
+        publishPolicy("failed", failed);
+        ObjectNode manual = withDates(draft().put("title", "Manual check"), today, today);
+        ObjectNode manualRule = (ObjectNode) manual.path("rulesJson");
+        manualRule.remove(java.util.List.of("field", "value"));
+        manualRule.put("operator", "MANUAL").put("label", "Review synthetic evidence");
+        JsonNode archived = publishPolicy("archived", withDates(draft().put("title", "Archived"), today, today));
+        as(admin, post(VERSIONS + archived.path("id").asText() + "/archive")
+                .contentType(MediaType.APPLICATION_JSON).content(lock(archived))).andExpect(status().isOk());
+        publishPolicy("manual", manual);
+
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        as(admin, get(path)).andExpect(status().isForbidden());
+        as(student, get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].scholarship.title",
+                        contains("alpha", "Beta", "Later", "Upcoming", "Missing information", "Manual check")))
+                .andExpect(jsonPath("$.items[4].missingProfileFields[0]").value("graduationPercent"))
+                .andExpect(jsonPath("$.items[5].eligibilityStatus").value("MANUAL_VERIFICATION_REQUIRED"));
+        as(student, get(path).param("size", "2").param("page", "1"))
+                .andExpect(jsonPath("$.totalElements").value(6))
+                .andExpect(jsonPath("$.items[*].scholarship.title", contains("Later", "Upcoming")));
+        as(student, get(path).param("size", "51")).andExpect(status().isBadRequest());
+        as(student, get(path).param("includeClosed", "true").param("includeUnknown", "true"))
+                .andExpect(jsonPath("$.items[*].scholarship.title",
+                        contains("alpha", "Beta", "Later", "Upcoming", "Unknown dates", "Closed",
+                                "Missing information", "Manual check")));
+        as(student, get(CATALOG).param("q", "Income too high")).andExpect(jsonPath("$.totalElements").value(1));
+
+        User other = addUser("recommendation-student@example.test", User.Role.STUDENT);
+        as(other, get(path).param("size", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].eligibilityStatus").value("MORE_INFORMATION_REQUIRED"));
+        as(student, put("/api/students/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"annualFamilyIncome\":300000}")).andExpect(status().isOk());
+        as(student, get(path)).andExpect(jsonPath("$.items[*].scholarship.title",
+                contains("Missing information", "Manual check")));
+    }
+
+    private ObjectNode withDates(ObjectNode draft, LocalDate start, LocalDate deadline) {
+        return draft.put("startDate", start.toString()).put("deadline", deadline.toString());
+    }
+
+    private JsonNode publishPolicy(String slug, ObjectNode draft) throws Exception {
+        var body = json.createObjectNode().put("slug", slug);
+        body.set("draft", draft);
+        JsonNode initial = read(as(admin, post(ADMIN + "/scholarships").contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andExpect(status().isCreated()));
+        return read(as(admin, post(VERSIONS + initial.path("id").asText() + "/publish")
+                .contentType(MediaType.APPLICATION_JSON).content(lock(initial))).andExpect(status().isOk()));
     }
 
     @Test

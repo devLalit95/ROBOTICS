@@ -22,7 +22,7 @@ Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The i
 | M03 Profile | Own-profile API resolves the authenticated student and retains the existing education and finance entities | Align nullable typed v2 attributes, validation and the profile editor |
 | M04 Catalog/admin | Admin workspace and versioned draft, preview, validation, publish, clone, archive and discard APIs | Uploaded evidence, normalized document requirements, remaining metadata and Flyway |
 | M05 Eligibility | Java rule engine and student evaluation API using the current published version and signed-in student's profile | Complete typed profile mapping and batch recommendations |
-| M06 Discovery and saves | Published catalog search, pagination, policy detail, eligibility checks and owner-scoped bookmarks | Provider/region/availability filters, alternate sorting, recommendations and configurable review-age warning |
+| M06 Discovery and saves | Published catalog search, pagination, policy detail, eligibility checks, bookmarks and personalized recommendations | Explore filters and alternate sorting, plus a configurable review-age warning |
 | M07 Preparation | Browser-local application and document simulations | Private version-pinned drafts, availability checklist, recomputed readiness |
 | M08 Knowledge | Guideline metadata/mock upload UI | Private PDF/TXT ingestion, chunking, Qdrant indexing and authorized downloads |
 | M09 AI | Mock assistant responses | Backend routing, scoped evidence retrieval and deterministic fallback |
@@ -38,7 +38,7 @@ Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The i
 ## Versioned catalog and student evaluation
 
 - **FR-SCH-01–08 in part.** Admins can create and edit drafts, validate dates, evidence and rule trees, preview synthetic profiles, publish, clone and archive. Reviewed public references and inline synthetic references are supported. Publication locks the scholarship row and supersedes the previous version in the same transaction. Draft mutations require the current `lockVersion`.
-- **FR-ELG-05–06 in part.** `POST /api/v1/eligibility/evaluate` accepts `versionId` and optional `applicationType` (`FRESH` or `RENEWAL`). It reads the authenticated student's latest saved profile and returns the outcome tree and independent application-window availability. Legacy profile values without a safe equivalent in the new contract are left unknown. Batch evaluation remains pending.
+- **FR-ELG-05–06.** `POST /api/v1/eligibility/evaluate` accepts `versionId` and optional `applicationType` (`FRESH` or `RENEWAL`). It reads the authenticated student's latest saved profile and returns the outcome tree and independent application-window availability. Legacy profile values without a safe equivalent in the new contract are left unknown. Recommendations use the same engine in a batch across current published versions.
 - **FR-DIS-01 and detail.** `GET /api/v1/scholarships` supports `q`, `page` and `size`. Student reads resolve published versions only. Open **Browse Scholarships** at `/scholarships` to search, see the current policy, and check eligibility. The page uses the backend response directly.
 - Legacy profile routes used a fixed user ID. These routes now resolve the authenticated student, and legacy JWT requests check whether the account is still enabled. The legacy profile editor still needs to move to the v2.0 profile contract.
 - The new UUID catalog tables coexist with legacy scholarship records. Hibernate creates the catalog tables in development. Flyway, the PostgreSQL partial unique index and data migration remain pending. Checklist definitions are currently embedded in the policy snapshot and need normalizing before application drafts use them.
@@ -94,6 +94,12 @@ To use the API directly, send the admin access token as a Bearer token and post 
 - Student endpoints are `GET /api/v1/saved` with optional `page` and `size`, `PUT /api/v1/saved/{scholarshipId}`, and `DELETE /api/v1/saved/{scholarshipId}`. Save and removal are idempotent. Each bookmark belongs to the authenticated student and references the stable scholarship identity plus the policy version at the time of saving.
 - The catalog detail now shows the source review date and reviewed document requirements. A configurable review-age indicator is still open.
 
+## Personalized recommendations
+
+- **FR-DIS-03.** The student dashboard previews the first four recommendations with a link to `/recommendations`. Each result shows eligibility and application-window availability separately, with a short reason and any missing profile fields. The dashboard's saved count also uses the bookmark API.
+- `GET /api/v1/recommendations` is student-only. It reads the student's saved profile once per request and supports `includeClosed`, `includeUnknown`, `page` and `size`. Open and upcoming policies appear by default. A policy assessed as ineligible remains discoverable in **Browse Scholarships**.
+- Ranking is applied before pagination. Potentially eligible policies come first, followed by policies requiring more information and manual verification. Within that order, open windows precede upcoming, unknown and closed windows, followed by earlier deadlines, case-insensitive title and scholarship ID.
+
 ## Local verification
 
 From the repository root:
@@ -108,9 +114,10 @@ npm run lint
 
 Omit Maven's `-o` flag if dependencies need downloading. Run lint and build independently so each result is visible.
 
-- Backend clean package passed on Java 21 with 63 tests, including 29 rule-engine cases and 7 catalog integration cases. The bookmark test covers duplicate requests, owner isolation, replacement, archive and removal.
+- Backend clean package passed on Java 21 with 64 tests, including 29 rule-engine cases and 8 catalog integration cases. The recommendation test covers ranking, pagination, availability flags, profile isolation and fresh profile reads.
 - The 6 catalog integration cases also passed against a temporary PostgreSQL 16 database using Hibernate create-drop. The configured project database was used for a read-only inventory query.
 - Frontend production build and ESLint for the changed frontend files passed. A Chromium smoke test with mocked API responses exercised administrator sign-in, draft validation, synthetic preview, stale-edit recovery, exact decimal round trips, publication, cloning, discard, archive, status filters and access errors.
 - A second Chromium smoke test used the current Spring Boot build and an isolated PostgreSQL 16 database. It covered student sign-in, bookmarking, persistence across reload, opening the policy from Saved Scholarships, notices after policy revision and archival, and removal.
+- The recommendations milestone passed a Chromium smoke test with Spring Boot and isolated PostgreSQL 16. It verified the dashboard preview, ordering, closed and unknown window filters, opening policy details, running an individual eligibility check and refreshing results after a saved profile change.
 - A read-only sign-in check against the existing local server on port 8080 succeeded and the current-user endpoint returned 200. The v1 catalog routes on that instance returned 500. The isolated test used separate ports and a separate database.
 - Qdrant and FastAPI integration tests are pending M08/M09.

@@ -2,6 +2,7 @@ package com.scholarship.backend.catalog;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -20,6 +21,9 @@ interface CatalogVersionRepository extends JpaRepository<CatalogVersion, UUID> {
     Optional<CatalogVersion> findByScholarshipIdAndStatus(UUID id, CatalogVersion.Status status);
 
     List<CatalogVersion> findAllByScholarshipIdInAndStatus(List<UUID> ids, CatalogVersion.Status status);
+
+    @EntityGraph(attributePaths = "scholarship")
+    List<CatalogVersion> findAllByStatus(CatalogVersion.Status status);
 
     Optional<CatalogVersion> findByIdAndStatus(UUID id, CatalogVersion.Status status);
 

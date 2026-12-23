@@ -37,6 +37,7 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
       items: [
         { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
         { label: 'Browse Scholarships', path: '/scholarships', icon: BookOpen },
+        { label: 'Recommendations', path: '/recommendations', icon: CheckCircle2 },
         { label: 'Saved Scholarships', path: '/saved', icon: Bookmark },
         { label: 'Eligibility Checker', path: '/eligibility', icon: CheckCircle2 },
         { label: 'What-If Simulator', path: '/simulator', icon: SlidersHorizontal },

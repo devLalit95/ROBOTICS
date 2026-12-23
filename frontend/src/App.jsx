@@ -5,6 +5,7 @@ import RegisterPage from './pages/RegisterPage';
 import PasswordResetPage from './pages/PasswordResetPage';
 import DashboardPage from './pages/DashboardPage';
 import SavedScholarshipsPage from './pages/SavedScholarshipsPage';
+import RecommendationsPage from './pages/RecommendationsPage';
 import PublishedCatalogPage from './pages/PublishedCatalogPage';
 import ProfilePage from './pages/ProfilePage';
 import UserManagementPage from './pages/UserManagementPage';
@@ -21,6 +22,7 @@ function App() {
         <Route path="/reset-password" element={<PasswordResetPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/scholarships" element={<PublishedCatalogPage />} />
+        <Route path="/recommendations" element={<RecommendationsPage />} />
         <Route path="/saved" element={<SavedScholarshipsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin/scholarships" element={<AdminCatalogPage />} />

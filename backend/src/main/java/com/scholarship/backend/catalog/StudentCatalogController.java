@@ -15,8 +15,9 @@ import java.util.UUID;
 class StudentCatalogController {
     private final CatalogService catalog;
     private final SavedScholarshipService bookmarks;
+    private final StudentEligibilityService eligibility;
 
-    record EvaluationRequest(@NotNull UUID versionId, CatalogService.ApplicationType applicationType) {}
+    record EvaluationRequest(@NotNull UUID versionId, StudentEligibilityService.ApplicationType applicationType) {}
 
     @GetMapping("/scholarships")
     CatalogService.ListPage<CatalogService.Summary> list(
@@ -31,8 +32,16 @@ class StudentCatalogController {
     }
 
     @PostMapping("/eligibility/evaluate")
-    CatalogService.StudentEvaluation evaluate(@Valid @RequestBody EvaluationRequest request, Principal principal) {
-        return catalog.evaluate(request.versionId(), request.applicationType(), principal.getName());
+    StudentEligibilityService.StudentEvaluation evaluate(@Valid @RequestBody EvaluationRequest request, Principal principal) {
+        return eligibility.evaluate(request.versionId(), request.applicationType(), principal.getName());
+    }
+
+    @GetMapping("/recommendations")
+    CatalogService.ListPage<StudentEligibilityService.Recommendation> recommendations(Principal principal,
+            @RequestParam(defaultValue = "false") boolean includeClosed,
+            @RequestParam(defaultValue = "false") boolean includeUnknown,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return eligibility.recommend(principal.getName(), includeClosed, includeUnknown, page, size);
     }
 
     @GetMapping("/saved")

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -8,18 +8,13 @@ import {
   Sparkles,
   ArrowRight,
   Shield,
-  AlertCircle,
-  Calendar,
-  Building2,
-  ChevronRight
+  Calendar
 } from 'lucide-react';
 import AppShell from '../layouts/AppShell';
 import { StatCard } from '../components/ui/Card';
 import Button from '../components/ui/Button';
-import StatusBadge from '../components/ui/StatusBadge';
-import ScholarshipCard from '../components/scholarship/ScholarshipCard';
-import { useAuth } from '../context/AuthContext';
-import scholarshipService from '../services/scholarshipService';
+import RecommendationList from '../components/catalog/RecommendationList';
+import { catalogRequest } from '../services/catalogApi';
 import studentProfileService from '../services/studentProfileService';
 import applicationService from '../services/applicationService';
 
@@ -28,42 +23,43 @@ import applicationService from '../services/applicationService';
  */
 const DashboardPage = () => {
   const navigate = useNavigate();
-  const { user, role, switchRole } = useAuth();
 
   const [profile, setProfile] = useState(null);
-  const [scholarships, setScholarships] = useState([]);
+  const [recommendations, setRecommendations] = useState(null);
+  const [recommendationError, setRecommendationError] = useState('');
   const [applications, setApplications] = useState([]);
-  const [savedIds, setSavedIds] = useState([1]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [savedCount, setSavedCount] = useState(null);
 
   useEffect(() => {
     const loadDashboardData = async () => {
-      setIsLoading(true);
       try {
-        const [profileData, scholarshipsData, applicationsData] = await Promise.all([
+        const [profileData, applicationsData] = await Promise.all([
           studentProfileService.getProfile(),
-          scholarshipService.getAllScholarships(),
           applicationService.getApplications(),
         ]);
         setProfile(profileData);
-        setScholarships(scholarshipsData);
         setApplications(applicationsData);
       } catch (err) {
         console.error('Failed to load dashboard data:', err);
-      } finally {
-        setIsLoading(false);
       }
     };
     loadDashboardData();
   }, []);
 
-  const handleToggleSave = (id) => {
-    setSavedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    catalogRequest('/recommendations?size=4', { signal })
+      .then(setRecommendations)
+      .catch((error) => {
+        if (!signal.aborted) setRecommendationError(error.message);
+      });
+    catalogRequest('/saved?size=1', { signal })
+      .then((response) => setSavedCount(response.totalElements))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
-  const eligibleMatches = scholarships.filter((s) => s.eligibilityStatus === 'eligible');
   const completionPercentage = profile?.completionPercentage || 85;
 
   return (
@@ -123,11 +119,11 @@ const DashboardPage = () => {
       {/* 2. Stat Row (§35.3) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
-          label="Eligible Matches"
-          value={eligibleMatches.length}
-          subtext="Verified by Rule Engine"
+          label="Recommendations"
+          value={recommendations?.totalElements ?? "—"}
+          subtext="Open and upcoming opportunities"
           icon={CheckCircle2}
-          onClick={() => navigate('/scholarships?status=eligible')}
+          onClick={() => navigate('/recommendations')}
         />
         <StatCard
           label="Upcoming Deadlines"
@@ -138,10 +134,10 @@ const DashboardPage = () => {
         />
         <StatCard
           label="Saved Scholarships"
-          value={savedIds.length}
+          value={savedCount ?? "—"}
           subtext="Shortlisted by you"
           icon={Bookmark}
-          onClick={() => navigate('/scholarships')}
+          onClick={() => navigate('/saved')}
         />
         <StatCard
           label="Applications in Progress"
@@ -247,29 +243,23 @@ const DashboardPage = () => {
                 Recommended For You
               </h2>
               <p className="text-body-sm text-secondary">
-                Matched against your MCA program, OBC status, and ₹1.8L income
+                Based on your saved profile and current published policies
               </p>
             </div>
 
             <Button
               variant="outline"
               size="small"
-              onClick={() => navigate('/scholarships')}
+              onClick={() => navigate('/recommendations')}
             >
-              View All ({scholarships.length})
+              View all recommendations
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {scholarships.slice(0, 4).map((s) => (
-              <ScholarshipCard
-                key={s.id}
-                scholarship={s}
-                isSaved={savedIds.includes(s.id)}
-                onToggleSave={handleToggleSave}
-              />
-            ))}
-          </div>
+          {recommendationError && <p role="alert">{recommendationError}</p>}
+          {!recommendations && !recommendationError && <p role="status">Checking published scholarships…</p>}
+          {recommendations?.items.length === 0 && <p>No recommendations for open or upcoming policies.</p>}
+          {recommendations?.items.length > 0 && <RecommendationList items={recommendations.items} />}
         </div>
 
         {/* Right Column: Upcoming Deadlines & Quick Tools (4 cols) */}

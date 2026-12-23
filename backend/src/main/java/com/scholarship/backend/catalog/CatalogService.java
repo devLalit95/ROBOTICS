@@ -2,15 +2,12 @@ package com.scholarship.backend.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scholarship.backend.eligibility.EligibilityEngine;
 import com.scholarship.backend.entity.User;
 import com.scholarship.backend.exception.BadRequestException;
 import com.scholarship.backend.exception.ResourceNotFoundException;
 import com.scholarship.backend.exception.UnauthorizedException;
 import com.scholarship.backend.repository.UserRepository;
-import com.scholarship.backend.repository.StudentProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -23,7 +20,6 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -42,8 +38,6 @@ class CatalogService {
     private final CatalogVersionRepository versions;
     private final UserRepository users;
     private final SavedScholarshipRepository bookmarks;
-    private final StudentProfileRepository profiles;
-    private final ObjectMapper json;
     private final EligibilityEngine engine = new EligibilityEngine();
 
     record VersionView(UUID id, UUID scholarshipId, String slug, int revision, CatalogVersion.Status status,
@@ -71,26 +65,22 @@ class CatalogService {
 
     record Validation(boolean publishable, List<String> errors) {}
 
-    record StudentEvaluation(UUID scholarshipVersionId, LocalDateTime profileUpdatedAt, LocalDate asOf,
-                             EligibilityEngine.Status eligibilityStatus, EligibilityEngine.Availability availability,
-                             EligibilityEngine.Result resultTree, List<String> missingProfileFields,
-                             List<String> manualChecks, String disclaimer) {}
-
-    enum ApplicationType { FRESH, RENEWAL }
-
     public ListPage<VersionView> adminList(CatalogVersion.Status status, String q, int page, int size) {
         return ListPage.from(search(status, q, page, size).map(version -> view(version, today())));
     }
 
     public ListPage<Summary> catalog(String q, int page, int size) {
         LocalDate asOf = today();
-        return ListPage.from(search(PUBLISHED, q, page, size).map(version -> {
-            var draft = version.getDraft();
-            var scholarship = version.getScholarship();
-            return new Summary(scholarship.getId(), version.getId(), scholarship.getSlug(), draft.title(),
-                    draft.provider(), draft.academicYear(), draft.providerType(), draft.provenance(),
-                    draft.summary(), draft.deadline(), availability(draft, asOf));
-        }));
+        return ListPage.from(search(PUBLISHED, q, page, size).map(version ->
+                summary(version, availability(version.getDraft(), asOf))));
+    }
+
+    static Summary summary(CatalogVersion version, EligibilityEngine.Availability availability) {
+        var draft = version.getDraft();
+        var scholarship = version.getScholarship();
+        return new Summary(scholarship.getId(), version.getId(), scholarship.getSlug(), draft.title(),
+                draft.provider(), draft.academicYear(), draft.providerType(), draft.provenance(),
+                draft.summary(), draft.deadline(), availability);
     }
 
     public Detail current(UUID scholarshipId, String email) {
@@ -103,44 +93,6 @@ class CatalogService {
 
     public VersionView get(UUID versionId) {
         return view(requireVersion(versionId), today());
-    }
-
-    public StudentEvaluation evaluate(UUID versionId, ApplicationType applicationType, String email) {
-        var version = versions.findByIdAndStatus(versionId, PUBLISHED)
-                .orElseThrow(() -> new ResourceNotFoundException("Published version was not found."));
-        var user = users.findByEmail(email).filter(account -> account.isEnabled() && account.getRole() == User.Role.STUDENT)
-                .orElseThrow(() -> new UnauthorizedException("Student account is unavailable."));
-        var profile = profiles.findByUserId(user.getId());
-        ObjectNode facts = json.createObjectNode().put("fullName", user.getName());
-        profile.ifPresent(data -> {
-            if (data.getDateOfBirth() != null) facts.put("dateOfBirth", data.getDateOfBirth().toString());
-            facts.put("gender", data.getGender());
-            facts.put("category", data.getCategory());
-            facts.put("residenceState", data.getState());
-            facts.put("domicileState", data.getDomicile());
-            facts.put("disabilityStatus", data.getDisabilityStatus());
-            putNumber(facts, "annualFamilyIncome", data.getAnnualFamilyIncome());
-            var education = data.getEducation();
-            if (education != null) {
-                facts.put("educationLevel", education.getEducationLevel());
-                facts.put("courseCode", education.getCourse());
-                facts.put("institutionName", education.getUniversity());
-                facts.put("academicYear", education.getYear());
-                putNumber(facts, "tenthPercent", education.getPercentage10th());
-                putNumber(facts, "twelfthPercent", education.getPercentage12th());
-                putNumber(facts, "graduationPercent", education.getPercentageGraduation());
-            }
-        });
-        if (applicationType != null) facts.put("applicationType", applicationType.name());
-        LocalDate asOf = today();
-        var evaluation = engine.evaluate(version.getDraft().rulesJson(), facts, asOf);
-        return new StudentEvaluation(versionId, profile.map(data -> data.getUpdatedAt()).orElse(null), asOf,
-                evaluation.eligibilityStatus(), availability(version.getDraft(), asOf), evaluation.resultTree(),
-                evaluation.missingProfileFields(), evaluation.manualChecks(), evaluation.disclaimer());
-    }
-
-    private static void putNumber(ObjectNode facts, String field, Double value) {
-        if (value != null && Double.isFinite(value)) facts.put(field, value);
     }
 
     @Transactional
@@ -376,7 +328,7 @@ class CatalogService {
         return engine.availability(draft.startDate(), draft.deadline(), asOf);
     }
 
-    private static LocalDate today() {
+    static LocalDate today() {
         return LocalDate.now(INDIA);
     }
 }
