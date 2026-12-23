@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 interface ApplicationDraftRepository extends JpaRepository<ApplicationDraft, UUID> {
+    boolean existsByStudentEmailAndPolicyId(String email, UUID policyId);
+
     @EntityGraph(attributePaths = {"policy", "policy.scholarship", "checklist"})
     List<ApplicationDraft> findAllByStudentIdOrderByUpdatedAtDescIdAsc(Long studentId);
 

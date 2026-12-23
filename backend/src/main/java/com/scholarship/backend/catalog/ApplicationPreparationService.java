@@ -30,6 +30,7 @@ class ApplicationPreparationService {
     private final CatalogVersionRepository versions;
     private final CatalogScholarshipRepository scholarships;
     private final StudentEligibilityService eligibility;
+    private final GuidelineService guidelines;
     private final EligibilityEngine engine = new EligibilityEngine();
 
     record ChecklistItem(UUID id, String code, String label, boolean required, JsonNode source,
@@ -40,7 +41,8 @@ class ApplicationPreparationService {
     record Guideline(UUID versionId, UUID scholarshipId, String title, String provider, String academicYear,
                      int revision, CatalogVersion.Status policyStatus, CatalogDraft.Provenance provenance,
                      String summary, LocalDate deadline, String sourceTitle, String sourceUrl,
-                     LocalDate sourceReviewedAt, String demoReferenceText, String officialApplicationUrl) {}
+                     LocalDate sourceReviewedAt, String demoReferenceText, String officialApplicationUrl,
+                     List<GuidelineService.Metadata> documents) {}
     record Summary(UUID id, String title, String provider, String academicYear,
                    StudentEligibilityService.ApplicationType applicationType, ApplicationDraft.Status status,
                    CatalogVersion.Status policyStatus, CatalogDraft.Provenance provenance,
@@ -165,7 +167,7 @@ class ApplicationPreparationService {
         return view(draft, checklist, readiness);
     }
 
-    private static Detail view(ApplicationDraft draft, List<ChecklistItem> checklist, Readiness readiness) {
+    private Detail view(ApplicationDraft draft, List<ChecklistItem> checklist, Readiness readiness) {
         return new Detail(draft.getId(), draft.getApplicationType(), draft.getStatus(), draft.getSelfReportedAppliedAt(),
                 guideline(draft.getPolicy()), checklist, readiness);
     }
@@ -214,12 +216,12 @@ class ApplicationPreparationService {
         if (draft.getStatus() == READY && !readiness.canMarkReady()) draft.changeStatus(PREPARING);
     }
 
-    private static Guideline guideline(CatalogVersion policy) {
+    private Guideline guideline(CatalogVersion policy) {
         var draft = policy.getDraft();
         return new Guideline(policy.getId(), policy.getScholarship().getId(), draft.title(), draft.provider(),
                 draft.academicYear(), policy.getRevision(), policy.getStatus(), draft.provenance(), draft.summary(),
                 draft.deadline(), draft.sourceTitle(), draft.sourceUrl(), draft.sourceReviewedAt(),
-                draft.demoReferenceText(), draft.officialApplicationUrl());
+                draft.demoReferenceText(), draft.officialApplicationUrl(), guidelines.metadataForVersion(policy.getId()));
     }
 
     private static ResourceNotFoundException missingDraft() {

@@ -35,6 +35,13 @@ public record CatalogDraft(
         boolean documentRequirementsReviewed,
         @JdbcTypeCode(SqlTypes.JSON) JsonNode documentRequirements
 ) {
+    CatalogDraft copyEvidence() {
+        return new CatalogDraft(title, provider, academicYear, summary, description, providerType, benefitText,
+                startDate, deadline, officialApplicationUrl, sourceTitle, sourceUrl, sourceReviewedAt, provenance,
+                rulesJson == null ? null : rulesJson.deepCopy(), demoReferenceText, documentRequirementsReviewed,
+                documentRequirements == null ? null : documentRequirements.deepCopy());
+    }
+
     public enum ProviderType { GOVERNMENT, INSTITUTION, PRIVATE, OTHER }
     public enum Provenance { VERIFIED_SOURCE, DEMO }
 }

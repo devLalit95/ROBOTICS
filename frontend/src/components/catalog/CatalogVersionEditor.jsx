@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Select from '../ui/Select';
+import AdminGuidelines from './AdminGuidelines';
 import { catalogRequest } from '../../services/catalogApi';
 
 const metadataFields = [
@@ -185,7 +186,7 @@ export default function CatalogVersionEditor({ initial, onBack }) {
           )}
           <Input name="rulesJson" label="Eligibility rules JSON" type="textarea" rows={12} spellCheck={false}
             value={form.rulesJson} onChange={(event) => edit('rulesJson', event.target.value)}
-            helperText="Use the SRS rule tree. Each condition needs a source title, section and excerpt." />
+            helperText="Cite a reviewed reference or an attached document ID with a PDF page or TXT line range." />
           <Input name="documentRequirements" label="Document requirements JSON" type="textarea" rows={5} spellCheck={false}
             value={form.documentRequirements} onChange={(event) => edit('documentRequirements', event.target.value)}
             helperText="Enter an array. Use [] if there are no document requirements." />
@@ -197,6 +198,9 @@ export default function CatalogVersionEditor({ initial, onBack }) {
         </fieldset>
         {editable && <Button type="submit" loading={pending === 'save'} disabled={Boolean(pending)}>Save draft</Button>}
       </form>
+
+      {version && <AdminGuidelines key={version.id} versionId={version.id} editable={editable}
+        disabled={Boolean(pending)} onChange={() => setValidation(null)} />}
 
       {version && (
         <section className="card space-y-4" aria-label="Version actions">

@@ -154,9 +154,15 @@ public final class EligibilityEngine {
         require(source.isObject(), "Rule requires a source");
         if (source.has("documentId")) {
             requiredText(source, "documentId");
-            JsonNode page = source.path("page");
-            require(page.isIntegralNumber() && page.canConvertToInt() && page.intValue() > 0,
-                    "Document source requires a positive page number");
+            if (source.has("page")) {
+                require(positiveInteger(source.path("page")) && !source.has("lineStart") && !source.has("lineEnd"),
+                        "PDF sources require a positive page number");
+            } else {
+                JsonNode start = source.path("lineStart");
+                JsonNode end = source.path("lineEnd");
+                require(positiveInteger(start) && positiveInteger(end) && start.intValue() <= end.intValue(),
+                        "TXT sources require an ordered positive line range");
+            }
             return;
         }
         requiredText(source, "title");
@@ -169,6 +175,10 @@ public final class EligibilityEngine {
         URI url = URI.create(requiredText(source, "url"));
         require(url.getHost() != null && ("https".equalsIgnoreCase(url.getScheme())
                 || "http".equalsIgnoreCase(url.getScheme())), "Reference source requires an HTTP(S) URL");
+    }
+
+    private static boolean positiveInteger(JsonNode value) {
+        return value.isIntegralNumber() && value.canConvertToInt() && value.intValue() > 0;
     }
 
     private static void validateRuleValue(String field, ValueType type, JsonNode value) {

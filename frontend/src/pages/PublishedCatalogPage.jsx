@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import GuidelineCitation from '../components/catalog/GuidelineCitation';
+import GuidelineFiles from '../components/catalog/GuidelineFiles';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
@@ -7,16 +9,15 @@ import { catalogRequest } from '../services/catalogApi';
 
 const describeCode = (code) => code?.toLowerCase().replaceAll('_', ' ');
 
-function Condition({ result }) {
+function Condition({ result, documents }) {
   return (
     <li>
       <strong>{result.label || result.operator}</strong> · {describeCode(result.outcome)}
       {result.explanation && <p>{result.explanation}</p>}
       {result.actual !== null && result.actual !== undefined && <p>Profile value: {String(result.actual)}</p>}
-      {result.source?.excerpt && <blockquote>{result.source.excerpt}</blockquote>}
-      {result.source?.title && <small>{result.source.title} · {result.source.section}</small>}
+      <GuidelineCitation source={result.source} documents={documents} />
       {result.children.length > 0 && (
-        <ul>{result.children.map((child) => <Condition key={child.id} result={child} />)}</ul>
+        <ul>{result.children.map((child) => <Condition key={child.id} result={child} documents={documents} />)}</ul>
       )}
     </li>
   );
@@ -73,6 +74,7 @@ function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evalu
       <p>Application window: {describeCode(detail.availability)}{policy.deadline && ` · Deadline ${policy.deadline}`}</p>
       {policy.provenance === 'DEMO' && <p><strong>Demo policy</strong> · {policy.demoReferenceText}</p>}
       {policy.sourceUrl && <a href={policy.sourceUrl} target="_blank" rel="noreferrer">{policy.sourceTitle}</a>}
+      <GuidelineFiles documents={detail.documents} />
       {policy.sourceReviewedAt && <p>Source reviewed on {policy.sourceReviewedAt}</p>}
       {policy.documentRequirements?.length > 0 && (
         <section aria-label="Document requirements">
@@ -115,7 +117,7 @@ function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evalu
           {evaluation.manualChecks.length > 0 && (
             <ul>{evaluation.manualChecks.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>
           )}
-          <ul><Condition result={evaluation.resultTree} /></ul>
+          <ul><Condition result={evaluation.resultTree} documents={detail.documents} /></ul>
         </div>
       )}
     </section>

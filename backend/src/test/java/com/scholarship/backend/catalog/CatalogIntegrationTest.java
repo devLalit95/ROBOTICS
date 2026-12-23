@@ -7,19 +7,31 @@ import com.scholarship.backend.entity.User;
 import com.scholarship.backend.repository.StudentProfileRepository;
 import com.scholarship.backend.repository.UserRepository;
 import com.scholarship.backend.security.JwtService;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.LocalDate;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -41,6 +53,14 @@ class CatalogIntegrationTest {
     @Autowired StudentProfileRepository profiles;
     @Autowired SavedScholarshipRepository bookmarks;
     @Autowired ApplicationDraftRepository applications;
+    @Autowired GuidelineDocumentRepository guidelines;
+
+    @TempDir static Path guidelineDirectory;
+
+    @DynamicPropertySource
+    static void guidelineStorage(DynamicPropertyRegistry properties) {
+        properties.add("guidelines.storage.directory", () -> guidelineDirectory.toString());
+    }
 
     private User admin;
     private User student;
@@ -55,10 +75,108 @@ class CatalogIntegrationTest {
     void cleanUp() {
         applications.deleteAll();
         bookmarks.deleteAll();
+        guidelines.deleteAll();
         versions.deleteAll();
         scholarships.deleteAll();
         profiles.deleteAll();
         users.deleteAll();
+    }
+
+    @Test
+    void guidelineFilesAreScopedToTheirVersionAndHistoricalDraftOwners() throws Exception {
+        var initial = create(draft());
+        String versionId = initial.path("id").asText();
+        String scholarshipId = initial.path("scholarshipId").asText();
+        String version = VERSIONS + versionId;
+        var bytes = "Demo guideline.\nIncome cannot exceed INR 250,000.\n".getBytes(StandardCharsets.UTF_8);
+        var upload = new MockMultipartFile("file", "../sample.txt", "text/plain", bytes);
+        as(student, multipart(version + "/documents").file(upload)).andExpect(status().isForbidden());
+        JsonNode document = read(as(admin, multipart(version + "/documents").file(upload))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.displayName").value("sample.txt"))
+                .andExpect(jsonPath("$.lineCount").value(2)).andExpect(jsonPath("$.indexStatus").value("PENDING"))
+                .andExpect(jsonPath("$.sha256").isNotEmpty()).andExpect(jsonPath("$.storageKey").doesNotExist()));
+        String id = document.path("id").asText();
+        as(admin, multipart(version + "/documents").file(upload)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id));
+        String download = "/api/v1/documents/" + id + "/download";
+        as(student, get(download)).andExpect(status().isNotFound());
+        as(admin, get(ADMIN + "/documents/" + id + "/download")).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store")).andExpect(content().bytes(bytes));
+
+        ObjectNode policy = draft();
+        policy.remove("demoReferenceText");
+        var source = ((ObjectNode) policy.path("rulesJson")).putObject("source");
+        source.put("documentId", id).put("lineStart", 2).put("lineEnd", 3);
+        JsonNode saved = read(as(admin, put(version).contentType(MediaType.APPLICATION_JSON).content(edit(initial, policy)))
+                .andExpect(status().isOk()));
+        as(admin, post(version + "/validate")).andExpect(jsonPath("$.publishable").value(false));
+        as(admin, delete(ADMIN + "/documents/" + id)).andExpect(status().isConflict());
+        source.put("lineEnd", 2);
+        saved = read(as(admin, put(version).contentType(MediaType.APPLICATION_JSON).content(edit(saved, policy)))
+                .andExpect(status().isOk()));
+        as(admin, post(version + "/publish").contentType(MediaType.APPLICATION_JSON).content(lock(saved)))
+                .andExpect(status().isOk());
+        as(student, get(download)).andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        as(student, get(CATALOG + "/" + scholarshipId)).andExpect(jsonPath("$.documents[0].id").value(id));
+        as(admin, delete(ADMIN + "/documents/" + id)).andExpect(status().isConflict());
+        as(student, post("/api/v1/applications").contentType(MediaType.APPLICATION_JSON)
+                .content(applicationRequest(versionId, "FRESH"))).andExpect(status().isCreated());
+
+        String clonePath = ADMIN + "/scholarships/" + scholarshipId + "/versions";
+        JsonNode clone = read(as(admin, post(clonePath).contentType(MediaType.APPLICATION_JSON)
+                .content(json.createObjectNode().put("cloneVersionId", versionId).toString())).andExpect(status().isCreated()));
+        String cloneVersion = VERSIONS + clone.path("id").asText();
+        String newDocumentId = clone.at("/draft/rulesJson/source/documentId").asText();
+        org.assertj.core.api.Assertions.assertThat(newDocumentId).isNotBlank().isNotEqualTo(id);
+        as(admin, get(cloneVersion + "/documents")).andExpect(jsonPath("$[0].id").value(newDocumentId));
+        JsonNode wrongCitation = read(as(admin, put(cloneVersion).contentType(MediaType.APPLICATION_JSON)
+                .content(edit(clone, policy))).andExpect(status().isOk()));
+        as(admin, post(cloneVersion + "/validate")).andExpect(jsonPath("$.publishable").value(false));
+        source.put("documentId", newDocumentId);
+        JsonNode corrected = read(as(admin, put(cloneVersion).contentType(MediaType.APPLICATION_JSON)
+                .content(edit(wrongCitation, policy))).andExpect(status().isOk()));
+        as(admin, post(cloneVersion + "/publish").contentType(MediaType.APPLICATION_JSON).content(lock(corrected)))
+                .andExpect(status().isOk());
+
+        User other = addUser("other-guideline-student@example.test", User.Role.STUDENT);
+        as(other, get(download)).andExpect(status().isNotFound());
+        as(student, get(download)).andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        as(other, get("/api/v1/documents/" + newDocumentId + "/download")).andExpect(status().isOk());
+    }
+
+    @Test
+    void guidelineUploadRejectsInvalidTypesAndEmptyScansAndAcceptsTextBasedPdf() throws Exception {
+        String path = VERSIONS + create(draft()).path("id").asText() + "/documents";
+        as(admin, multipart(path).file(new MockMultipartFile("file", "guideline.html", "text/html",
+                "<h1>Not a guideline file</h1>".getBytes(StandardCharsets.UTF_8)))).andExpect(status().isUnsupportedMediaType());
+        as(admin, multipart(path).file(new MockMultipartFile("file", "guideline.txt", "text/plain",
+                new byte[]{0, 1, 2, 3}))).andExpect(status().isBadRequest());
+        as(admin, multipart(path).file(new MockMultipartFile("file", "guideline.pdf", "application/pdf",
+                "%PDF-1.7\ninvalid".getBytes(StandardCharsets.UTF_8)))).andExpect(status().isBadRequest());
+        as(admin, multipart(path).file(new MockMultipartFile("file", "guideline.pdf", "application/pdf",
+                pdf(false)))).andExpect(status().isBadRequest());
+        JsonNode pdf = read(as(admin, multipart(path).file(new MockMultipartFile("file", "guideline.pdf", "application/pdf",
+                pdf(true)))).andExpect(status().isCreated()).andExpect(jsonPath("$.pageCount").value(1)));
+        as(admin, delete(ADMIN + "/documents/" + pdf.path("id").asText())).andExpect(status().isNoContent());
+        as(admin, get(path)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    private static byte[] pdf(boolean withText) throws Exception {
+        try (var document = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
+            var page = new PDPage();
+            document.addPage(page);
+            if (withText) {
+                try (var stream = new PDPageContentStream(document, page)) {
+                    stream.beginText();
+                    stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                    stream.newLineAtOffset(72, 700);
+                    stream.showText("Synthetic scholarship guideline");
+                    stream.endText();
+                }
+            }
+            document.save(bytes);
+            return bytes.toByteArray();
+        }
     }
 
     @Test
@@ -415,7 +533,12 @@ class CatalogIntegrationTest {
     }
 
     private ResultActions as(User user, MockHttpServletRequestBuilder request) throws Exception {
-        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.generateToken(user)));
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.generateToken(user)))
+                .andDo(result -> {
+                    if (result.getResolvedException() instanceof jakarta.servlet.ServletException failure) {
+                        failure.printStackTrace();
+                    }
+                });
     }
 
     private JsonNode create(ObjectNode draft) throws Exception {

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import GuidelineCitation from '../components/catalog/GuidelineCitation';
+import GuidelineFiles from '../components/catalog/GuidelineFiles';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
@@ -146,6 +148,7 @@ function ApplicationDetail({ id }) {
         <p>Policy eligibility: {readiness.eligibilityStatus.toLowerCase().replaceAll('_', ' ')}</p>
         {readiness.missingProfileFields.length > 0 && <p><Link to="/profile">Review missing profile information</Link>.</p>}
         {guideline.sourceUrl && <p><a href={guideline.sourceUrl} target="_blank" rel="noreferrer">{guideline.sourceTitle}</a></p>}
+        <GuidelineFiles documents={guideline.documents} />
         {guideline.demoReferenceText && <blockquote>{guideline.demoReferenceText}</blockquote>}
         {guideline.policyStatus === 'PUBLISHED' && guideline.officialApplicationUrl && (
           <p><a href={guideline.officialApplicationUrl} target="_blank" rel="noreferrer">Official application website</a></p>
@@ -160,7 +163,7 @@ function ApplicationDetail({ id }) {
             <Select name={item.id} label={`${item.label} (${item.required ? 'required' : 'optional'})`}
               placeholder="" options={documentOptions} value={item.availability} disabled={!editable || pending}
               onChange={(event) => update(`checklist/${item.id}`, { availability: event.target.value })} />
-            {item.source?.excerpt && <p>{item.source.title} · {item.source.section} · {item.source.excerpt}</p>}
+            <GuidelineCitation source={item.source} documents={guideline.documents} />
           </div>
         ))}
       </section>

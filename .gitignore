@@ -1,0 +1,5 @@
+/data/guidelines/
+
+ai-service/.venv/
+**/__pycache__/
+.pytest_cache/

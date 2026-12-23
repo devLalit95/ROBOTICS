@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestControllerAdvice(assignableTypes = {AdminCatalogController.class, StudentCatalogController.class,
-        ApplicationPreparationController.class})
+        ApplicationPreparationController.class, GuidelineController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class CatalogExceptionHandler {
     record Error(String code, String message, Map<String, String> fieldErrors, UUID requestId) {}
@@ -34,9 +34,15 @@ class CatalogExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
-            org.springframework.web.bind.MissingServletRequestParameterException.class})
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class})
     ResponseEntity<Error> invalidRequest(Exception exception) {
         return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Check the request format and parameters.");
+    }
+
+    @ExceptionHandler(GuidelineHttpException.class)
+    ResponseEntity<Error> guidelineFailure(GuidelineHttpException exception) {
+        return error(exception.getStatus(), exception.getStatus().name(), exception.getMessage());
     }
 
     @ExceptionHandler(BadRequestException.class)

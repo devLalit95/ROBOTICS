@@ -38,6 +38,7 @@ class CatalogService {
     private final CatalogVersionRepository versions;
     private final UserRepository users;
     private final SavedScholarshipRepository bookmarks;
+    private final GuidelineService guidelines;
     private final EligibilityEngine engine = new EligibilityEngine();
 
     record VersionView(UUID id, UUID scholarshipId, String slug, int revision, CatalogVersion.Status status,
@@ -54,7 +55,8 @@ class CatalogService {
                    String summary, LocalDate deadline, EligibilityEngine.Availability availability) {}
 
     record Detail(UUID id, UUID versionId, String slug, int revision,
-                  EligibilityEngine.Availability availability, CatalogDraft policy, boolean saved) {}
+                  EligibilityEngine.Availability availability, CatalogDraft policy, boolean saved,
+                  List<GuidelineService.Metadata> documents) {}
 
     record ListPage<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
         static <T> ListPage<T> from(Page<T> page) {
@@ -88,7 +90,7 @@ class CatalogService {
                 .orElseThrow(() -> new ResourceNotFoundException("Published scholarship was not found."));
         return new Detail(scholarshipId, version.getId(), version.getScholarship().getSlug(),
                 version.getRevision(), availability(version.getDraft(), today()), version.getDraft(),
-                bookmarks.existsByStudentEmailAndScholarshipId(email, scholarshipId));
+                bookmarks.existsByStudentEmailAndScholarshipId(email, scholarshipId), guidelines.metadataForVersion(version.getId()));
     }
 
     public VersionView get(UUID versionId) {
@@ -123,7 +125,13 @@ class CatalogService {
         }
         validateDraft(draft);
         int revision = versions.latestRevision(scholarshipId, draft.academicYear()) + 1;
-        return view(versions.saveAndFlush(new CatalogVersion(scholarship, revision, draft)), today());
+        var originals = cloneVersionId != null ? guidelines.documentsForVersion(cloneVersionId) : List.<GuidelineDocument>of();
+        var target = versions.saveAndFlush(new CatalogVersion(scholarship, revision, draft.copyEvidence()));
+        if (!originals.isEmpty()) {
+            target.replaceDraft(guidelines.copyEvidence(originals, target));
+            versions.flush();
+        }
+        return view(target, today());
     }
 
     @Transactional
@@ -139,7 +147,7 @@ class CatalogService {
     }
 
     public Validation validate(UUID versionId) {
-        List<String> errors = publicationErrors(requireVersion(versionId).getDraft());
+        List<String> errors = publicationErrors(requireVersion(versionId));
         return new Validation(errors.isEmpty(), List.copyOf(errors));
     }
 
@@ -155,7 +163,7 @@ class CatalogService {
     public VersionView publish(UUID versionId, long lockVersion, String reviewerEmail) {
         var version = lockVersion(versionId);
         requireState(version, lockVersion, DRAFT);
-        List<String> errors = publicationErrors(version.getDraft());
+        List<String> errors = publicationErrors(version);
         if (!errors.isEmpty()) throw new BadRequestException(String.join(" ", errors));
 
         var reviewer = users.findByEmail(reviewerEmail)
@@ -181,10 +189,13 @@ class CatalogService {
     public void discard(UUID versionId, long lockVersion) {
         var version = lockVersion(versionId);
         requireState(version, lockVersion, DRAFT);
+        guidelines.discard(version);
         versions.delete(version);
     }
 
-    private List<String> publicationErrors(CatalogDraft draft) {
+    private List<String> publicationErrors(CatalogVersion version) {
+        var draft = version.getDraft();
+        var documents = guidelines.versionDocuments(version.getId());
         List<String> errors = new ArrayList<>();
         if (draft.summary() == null || draft.summary().isBlank()) errors.add("Provide a summary.");
         if (draft.providerType() == null) errors.add("Specify a provider type.");
@@ -193,12 +204,12 @@ class CatalogService {
             errors.add("Provide a valid source review date.");
         }
         if (draft.provenance() == CatalogDraft.Provenance.DEMO) {
-            if (draft.demoReferenceText() == null || draft.demoReferenceText().isBlank()) {
-                errors.add("Provide the labelled synthetic reference text.");
+            if ((draft.demoReferenceText() == null || draft.demoReferenceText().isBlank()) && documents.isEmpty()) {
+                errors.add("Provide synthetic reference text or attach a synthetic guideline.");
             }
             if (draft.sourceUrl() != null) errors.add("Use an inline reference for a demonstration policy.");
-        } else if (draft.sourceUrl() == null) {
-            errors.add("Provide the reviewed public reference URL.");
+        } else if (draft.sourceUrl() == null && documents.isEmpty()) {
+            errors.add("Provide a reviewed public reference URL or attach a guideline.");
         }
         if (draft.rulesJson() == null || draft.rulesJson().isNull()) errors.add("Provide eligibility rules.");
         if (!draft.documentRequirementsReviewed() || draft.documentRequirements() == null) {
@@ -206,9 +217,9 @@ class CatalogService {
         }
         if (errors.isEmpty()) {
             try {
-                verifyRuleEvidence(draft, draft.rulesJson());
-                for (JsonNode requirement : draft.documentRequirements()) {
-                    verifyEvidence(draft, requirement.path("source"));
+                for (JsonNode source : GuidelineService.sources(draft)) {
+                    if (source.has("documentId")) GuidelineService.verifyLocator(documents, source);
+                    else verifyEvidence(draft, source);
                 }
             } catch (IllegalArgumentException exception) {
                 errors.add(exception.getMessage());
@@ -250,25 +261,18 @@ class CatalogService {
         }
     }
 
-    private static void verifyRuleEvidence(CatalogDraft draft, JsonNode rule) {
-        if (rule.has("conditions")) {
-            rule.path("conditions").forEach(child -> verifyRuleEvidence(draft, child));
-        } else {
-            verifyEvidence(draft, rule.path("source"));
-        }
-    }
-
     private static void verifyEvidence(CatalogDraft draft, JsonNode source) {
         String excerpt = source.path("excerpt").asText("");
         boolean demo = draft.provenance() == CatalogDraft.Provenance.DEMO;
-        if (source.has("documentId") || !source.path("excerpt").isTextual() || excerpt.isBlank()
+        if (!source.path("excerpt").isTextual() || excerpt.isBlank()
                 || !source.path("section").isTextual() || source.path("section").textValue().isBlank()
                 || !Objects.equals(draft.sourceTitle(), source.path("title").textValue())
                 || !Objects.equals(draft.sourceUrl(), source.path("url").textValue())
+                || (!demo && draft.sourceUrl() == null)
                 || demo != (source.path("demoReference").isBoolean() && source.path("demoReference").booleanValue())) {
             throw new IllegalArgumentException("Each rule and document requirement must cite this version's reviewed reference and excerpt.");
         }
-        if (demo && !draft.demoReferenceText().contains(excerpt)) {
+        if (demo && (draft.demoReferenceText() == null || !draft.demoReferenceText().contains(excerpt))) {
             throw new IllegalArgumentException("Synthetic excerpts must occur in the stored synthetic reference text.");
         }
     }
