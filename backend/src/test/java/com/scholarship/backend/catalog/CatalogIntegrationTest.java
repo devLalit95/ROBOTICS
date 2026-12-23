@@ -40,6 +40,7 @@ class CatalogIntegrationTest {
     @Autowired CatalogScholarshipRepository scholarships;
     @Autowired StudentProfileRepository profiles;
     @Autowired SavedScholarshipRepository bookmarks;
+    @Autowired ApplicationDraftRepository applications;
 
     private User admin;
     private User student;
@@ -52,11 +53,118 @@ class CatalogIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        applications.deleteAll();
         bookmarks.deleteAll();
         versions.deleteAll();
         scholarships.deleteAll();
         profiles.deleteAll();
         users.deleteAll();
+    }
+
+    @Test
+    void applicationReadinessUsesRequiredChecklistItemsTheCurrentProfileAndThePinnedVersion() throws Exception {
+        String path = "/api/v1/applications";
+        String statusReady = "{\"status\":\"READY\"}";
+        ObjectNode policy = applicationPolicy();
+        JsonNode published = publishPolicy("application-policy", policy);
+        String versionId = published.path("id").asText();
+        String body = applicationRequest(versionId, "FRESH");
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        as(admin, post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        JsonNode created = read(as(student, post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PREPARING"))
+                .andExpect(jsonPath("$.guideline.versionId").value(versionId))
+                .andExpect(jsonPath("$.checklist[0].source.title").value("Demo guideline"))
+                .andExpect(jsonPath("$.checklist[0].availability").value("NOT_SURE"))
+                .andExpect(jsonPath("$.readiness.requiredCount").value(1)));
+        String id = created.path("id").asText();
+        String detail = path + "/" + id;
+        String requiredItem = created.at("/checklist/0/id").asText();
+        as(student, post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id));
+        as(student, post(path).contentType(MediaType.APPLICATION_JSON).content(applicationRequest(versionId, "RENEWAL")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.applicationType").value("RENEWAL"));
+        as(student, get(path)).andExpect(jsonPath("$.totalElements").value(2));
+
+        User other = addUser("other-application-student@example.test", User.Role.STUDENT);
+        as(other, get(detail)).andExpect(status().isNotFound());
+        as(other, get(detail + "/guideline")).andExpect(status().isNotFound());
+        as(other, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON).content(statusReady))
+                .andExpect(status().isNotFound());
+        as(other, patch(detail + "/checklist/" + requiredItem).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"availability\":\"AVAILABLE\"}")).andExpect(status().isNotFound());
+
+        as(student, patch(detail + "/checklist/" + requiredItem).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"availability\":\"AVAILABLE\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.readiness.availableRequiredCount").value(1))
+                .andExpect(jsonPath("$.readiness.canMarkReady").value(false));
+        as(student, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON).content(statusReady))
+                .andExpect(status().isConflict());
+        as(student, post("/api/students/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"annualFamilyIncome\":200000}")).andExpect(status().isOk());
+        as(student, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON).content(statusReady))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.checklist[1].availability").value("NOT_SURE"));
+        as(student, put("/api/students/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"annualFamilyIncome\":300000}")).andExpect(status().isOk());
+        as(student, get(path).param("status", "READY")).andExpect(jsonPath("$.totalElements").value(0));
+        as(student, get(detail)).andExpect(jsonPath("$.status").value("PREPARING"));
+        as(student, put("/api/students/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"annualFamilyIncome\":200000}")).andExpect(status().isOk());
+        as(student, get(detail)).andExpect(jsonPath("$.status").value("PREPARING"));
+        as(student, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON).content(statusReady))
+                .andExpect(jsonPath("$.status").value("READY"));
+        JsonNode clone = read(as(admin, post(ADMIN + "/scholarships/" + published.path("scholarshipId").asText() + "/versions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.createObjectNode().put("cloneVersionId", versionId).toString())).andExpect(status().isCreated()));
+        as(admin, post(VERSIONS + clone.path("id").asText() + "/publish").contentType(MediaType.APPLICATION_JSON)
+                .content(lock(clone))).andExpect(status().isOk());
+        as(student, get(detail)).andExpect(jsonPath("$.status").value("PREPARING"))
+                .andExpect(jsonPath("$.guideline.policyStatus").value("SUPERSEDED"))
+                .andExpect(jsonPath("$.readiness.canMarkReady").value(false));
+        as(student, get(detail + "/guideline")).andExpect(jsonPath("$.versionId").value(versionId));
+        as(other, post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void emptyChecklistHasZeroCountsAndSupportsSelfReportingAndArchive() throws Exception {
+        String path = "/api/v1/applications";
+        var policy = publishPolicy("closed-application", draft().put("deadline", CatalogService.today().minusDays(1).toString()));
+        var draft = read(as(student, post(path).contentType(MediaType.APPLICATION_JSON)
+                .content(applicationRequest(policy.path("id").asText(), "RENEWAL"))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.readiness.requiredCount").value(0))
+                .andExpect(jsonPath("$.readiness.availableRequiredCount").value(0))
+                .andExpect(jsonPath("$.readiness.availability").value("CLOSED"))
+                .andExpect(jsonPath("$.readiness.canMarkReady").value(false)));
+        String detail = path + "/" + draft.path("id").asText();
+        as(student, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"READY\"}")).andExpect(status().isConflict());
+        as(student, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"APPLIED_EXTERNALLY\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPLIED_EXTERNALLY"))
+                .andExpect(jsonPath("$.selfReportedAppliedAt").isNotEmpty());
+        as(student, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"ARCHIVED\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.selfReportedAppliedAt").isNotEmpty());
+        as(student, patch(detail + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"APPLIED_EXTERNALLY\"}")).andExpect(status().isConflict());
+    }
+
+    private String applicationRequest(String versionId, String type) {
+        return json.createObjectNode().put("versionId", versionId).put("applicationType", type).toString();
+    }
+
+    private ObjectNode applicationPolicy() throws Exception {
+        LocalDate today = CatalogService.today();
+        ObjectNode policy = withDates(draft(), today, today.plusDays(5));
+        var documents = policy.putArray("documentRequirements");
+        documents.addObject().put("documentTypeCode", "INCOME").put("label", "Income evidence").put("required", true)
+                .set("source", policy.at("/rulesJson/source").deepCopy());
+        documents.addObject().put("documentTypeCode", "REFERENCE").put("label", "Reference letter").put("required", false)
+                .set("source", policy.at("/rulesJson/source").deepCopy());
+        return policy;
     }
 
     @Test

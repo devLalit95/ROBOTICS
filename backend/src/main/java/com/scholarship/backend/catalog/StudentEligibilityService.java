@@ -51,15 +51,14 @@ class StudentEligibilityService {
     record Recommendation(CatalogService.Summary scholarship, EligibilityEngine.Status eligibilityStatus,
                           List<String> missingProfileFields, String explanation) {}
 
-    private record StudentFacts(ObjectNode values, LocalDateTime updatedAt) {}
+    record StudentFacts(ObjectNode values, LocalDateTime updatedAt) {}
 
     public StudentEvaluation evaluate(UUID versionId, ApplicationType applicationType, String email) {
         var version = versions.findByIdAndStatus(versionId, PUBLISHED)
                 .orElseThrow(() -> new ResourceNotFoundException("Published version was not found."));
-        var facts = readProfile(email);
-        if (applicationType != null) facts.values().put("applicationType", applicationType.name());
+        var facts = readProfile(student(email));
         LocalDate asOf = CatalogService.today();
-        var evaluation = engine.evaluate(version.getDraft().rulesJson(), facts.values(), asOf);
+        var evaluation = evaluatePolicy(version, applicationType, facts, asOf);
         return new StudentEvaluation(versionId, facts.updatedAt(), asOf, evaluation.eligibilityStatus(),
                 availability(version.getDraft(), asOf), evaluation.resultTree(), evaluation.missingProfileFields(),
                 evaluation.manualChecks(), evaluation.disclaimer());
@@ -69,7 +68,7 @@ class StudentEligibilityService {
                                                               int page, int size) {
         if (page < 0 || size < 1 || size > 50) throw new BadRequestException("Use page >= 0 and size 1–50.");
         LocalDate asOf = CatalogService.today();
-        var facts = readProfile(email);
+        var facts = readProfile(student(email));
         List<Recommendation> ranked = new ArrayList<>();
         for (var version : versions.findAllByStatus(PUBLISHED)) {
             var draft = version.getDraft();
@@ -91,9 +90,19 @@ class StudentEligibilityService {
         return CatalogService.ListPage.from(new PageImpl<>(ranked.subList(from, to), request, ranked.size()));
     }
 
-    private StudentFacts readProfile(String email) {
-        var user = users.findByEmail(email).filter(account -> account.isEnabled() && account.getRole() == User.Role.STUDENT)
+    User student(String email) {
+        return users.findByEmail(email).filter(account -> account.isEnabled() && account.getRole() == User.Role.STUDENT)
                 .orElseThrow(() -> new UnauthorizedException("Student account is unavailable."));
+    }
+
+    EligibilityEngine.Evaluation evaluatePolicy(CatalogVersion version, ApplicationType type, StudentFacts facts,
+                                                 LocalDate asOf) {
+        ObjectNode values = facts.values();
+        if (type != null) values = values.deepCopy().put("applicationType", type.name());
+        return engine.evaluate(version.getDraft().rulesJson(), values, asOf);
+    }
+
+    StudentFacts readProfile(User user) {
         var profile = profiles.findByUserId(user.getId());
         ObjectNode facts = json.createObjectNode().put("fullName", user.getName());
         profile.ifPresent(data -> {

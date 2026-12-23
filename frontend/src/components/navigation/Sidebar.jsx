@@ -7,7 +7,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   FileText,
-  FolderOpen,
   User,
   Bell,
   Settings,
@@ -45,10 +44,9 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
       ],
     },
     {
-      title: 'Applications & Docs',
+      title: 'Applications',
       items: [
         { label: 'My Applications', path: '/applications', icon: FileText },
-        { label: 'My Documents', path: '/documents', icon: FolderOpen },
       ],
     },
     {

@@ -16,7 +16,6 @@ import Button from '../components/ui/Button';
 import RecommendationList from '../components/catalog/RecommendationList';
 import { catalogRequest } from '../services/catalogApi';
 import studentProfileService from '../services/studentProfileService';
-import applicationService from '../services/applicationService';
 
 /**
  * Student Dashboard conforming to design.md §35.3
@@ -27,18 +26,13 @@ const DashboardPage = () => {
   const [profile, setProfile] = useState(null);
   const [recommendations, setRecommendations] = useState(null);
   const [recommendationError, setRecommendationError] = useState('');
-  const [applications, setApplications] = useState([]);
+  const [applicationCount, setApplicationCount] = useState(null);
   const [savedCount, setSavedCount] = useState(null);
 
   useEffect(() => {
     const loadDashboardData = async () => {
       try {
-        const [profileData, applicationsData] = await Promise.all([
-          studentProfileService.getProfile(),
-          applicationService.getApplications(),
-        ]);
-        setProfile(profileData);
-        setApplications(applicationsData);
+        setProfile(await studentProfileService.getProfile());
       } catch (err) {
         console.error('Failed to load dashboard data:', err);
       }
@@ -56,6 +50,9 @@ const DashboardPage = () => {
       });
     catalogRequest('/saved?size=1', { signal })
       .then((response) => setSavedCount(response.totalElements))
+      .catch(() => {});
+    catalogRequest('/applications?size=1', { signal })
+      .then((response) => setApplicationCount(response.totalElements))
       .catch(() => {});
     return () => controller.abort();
   }, []);
@@ -140,9 +137,9 @@ const DashboardPage = () => {
           onClick={() => navigate('/saved')}
         />
         <StatCard
-          label="Applications in Progress"
-          value={applications.length}
-          subtext="1 Under Review · 1 Draft"
+          label="Application Drafts"
+          value={applicationCount ?? "—"}
+          subtext="Your private preparation records"
           icon={FileText}
           onClick={() => navigate('/applications')}
         />

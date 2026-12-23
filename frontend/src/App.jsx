@@ -7,6 +7,7 @@ import DashboardPage from './pages/DashboardPage';
 import SavedScholarshipsPage from './pages/SavedScholarshipsPage';
 import RecommendationsPage from './pages/RecommendationsPage';
 import PublishedCatalogPage from './pages/PublishedCatalogPage';
+import ApplicationsPage from './pages/ApplicationsPage';
 import ProfilePage from './pages/ProfilePage';
 import UserManagementPage from './pages/UserManagementPage';
 import AdminCatalogPage from './pages/AdminCatalogPage';
@@ -24,6 +25,7 @@ function App() {
         <Route path="/scholarships" element={<PublishedCatalogPage />} />
         <Route path="/recommendations" element={<RecommendationsPage />} />
         <Route path="/saved" element={<SavedScholarshipsPage />} />
+        <Route path="/applications/:id?" element={<ApplicationsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin/scholarships" element={<AdminCatalogPage />} />
         <Route path="/admin/users" element={<UserManagementPage />} />

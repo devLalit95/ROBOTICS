@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
@@ -23,11 +23,30 @@ function Condition({ result }) {
 }
 
 function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evaluation, error }) {
+  const navigate = useNavigate();
   const [applicationType, setApplicationType] = useState('');
   const [saved, setSaved] = useState(detail.saved);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [creatingDraft, setCreatingDraft] = useState(false);
+  const [applicationError, setApplicationError] = useState('');
   const { policy } = detail;
+
+  async function startDraft() {
+    setCreatingDraft(true);
+    setApplicationError('');
+    try {
+      const draft = await catalogRequest('/applications', {
+        method: 'POST',
+        body: { versionId: detail.versionId, applicationType },
+      });
+      navigate(`/applications/${draft.id}`);
+    } catch (failure) {
+      setApplicationError(failure.message);
+    } finally {
+      setCreatingDraft(false);
+    }
+  }
 
   async function toggleSaved() {
     setSaving(true);
@@ -71,6 +90,7 @@ function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evalu
         <select className="select" id="catalog-application-type" value={applicationType}
           onChange={(event) => {
             setApplicationType(event.target.value);
+            setApplicationError('');
             clearEvaluation();
           }}>
           <option value="">Unspecified</option>
@@ -78,7 +98,12 @@ function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evalu
           <option value="RENEWAL">Renewal</option>
         </select>
         <Button type="submit" loading={isEvaluating}>Check my eligibility</Button>
+        <Button variant="outline" disabled={!applicationType} loading={creatingDraft} onClick={startDraft}>
+          Start application draft
+        </Button>
+        {!applicationType && <p>Select Fresh or Renewal to start a draft.</p>}
       </form>
+      {applicationError && <p role="alert">{applicationError}</p>}
       {error && <p role="alert">{error}</p>}
       {evaluation && (
         <div aria-live="polite">

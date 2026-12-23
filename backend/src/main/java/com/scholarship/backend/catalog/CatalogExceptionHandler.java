@@ -18,7 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-@RestControllerAdvice(assignableTypes = {AdminCatalogController.class, StudentCatalogController.class})
+@RestControllerAdvice(assignableTypes = {AdminCatalogController.class, StudentCatalogController.class,
+        ApplicationPreparationController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class CatalogExceptionHandler {
     record Error(String code, String message, Map<String, String> fieldErrors, UUID requestId) {}

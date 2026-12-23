@@ -23,7 +23,7 @@ Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The i
 | M04 Catalog/admin | Admin workspace and versioned draft, preview, validation, publish, clone, archive and discard APIs | Uploaded evidence, normalized document requirements, remaining metadata and Flyway |
 | M05 Eligibility | Java rule engine and student evaluation API using the current published version and signed-in student's profile | Complete typed profile mapping and batch recommendations |
 | M06 Discovery and saves | Published catalog search, pagination, policy detail, eligibility checks, bookmarks and personalized recommendations | Explore filters and alternate sorting, plus a configurable review-age warning |
-| M07 Preparation | Browser-local application and document simulations | Private version-pinned drafts, availability checklist, recomputed readiness |
+| M07 Preparation | Private version-pinned drafts, self-reported checklist, readiness gates, historical policy details and archive | Normalize policy document definitions when introducing Flyway migrations |
 | M08 Knowledge | Guideline metadata/mock upload UI | Private PDF/TXT ingestion, chunking, Qdrant indexing and authorized downloads |
 | M09 AI | Mock assistant responses | Backend routing, scoped evidence retrieval and deterministic fallback |
 | M10 Quality | Monitoring and existing auth/security tests | Audit events, deployment docs, integration and acceptance coverage |
@@ -100,6 +100,13 @@ To use the API directly, send the admin access token as a Bearer token and post 
 - `GET /api/v1/recommendations` is student-only. It reads the student's saved profile once per request and supports `includeClosed`, `includeUnknown`, `page` and `size`. Open and upcoming policies appear by default. A policy assessed as ineligible remains discoverable in **Browse Scholarships**.
 - Ranking is applied before pagination. Potentially eligible policies come first, followed by policies requiring more information and manual verification. Within that order, open windows precede upcoming, unknown and closed windows, followed by earlier deadlines, case-insensitive title and scholarship ID.
 
+## Application preparation
+
+- **FR-APP-01–03.** On a published scholarship, choose **Fresh** or **Renewal** and select **Start application draft**. A repeat request opens the existing draft for the same student, policy version and application type. Open **My Applications** at `/applications` to see and filter your own drafts. The checklist stores only Available, Missing or Not sure against the document codes in that immutable policy version.
+- **FR-APP-04–05 and FR-APP-08.** Each item is labelled required or optional. Only required items contribute to readiness. **Mark ready** requires an open application window, a current published policy, potential eligibility and every required document marked available. The server recalculates those gates on reads and updates and returns an invalidated ready draft to Preparing.
+- **FR-APP-06–07.** Students can open the provider's official website themselves and later record an external application as self-reported, or archive their draft. Historical guidelines and completed checklists remain available to the owner. The system stores no student document files and sends no official applications.
+- The owner-scoped API supports `GET|POST /api/v1/applications`, `GET /api/v1/applications/{id}`, `GET /api/v1/applications/{id}/guideline`, and `PATCH` on `/{id}/checklist/{itemId}` and `/{id}/status`. Application and checklist records are relational. Checklist labels, mandatory flags and source evidence come from the pinned version's existing reviewed JSON definitions.
+
 ## Local verification
 
 From the repository root:
@@ -114,10 +121,11 @@ npm run lint
 
 Omit Maven's `-o` flag if dependencies need downloading. Run lint and build independently so each result is visible.
 
-- Backend clean package passed on Java 21 with 64 tests, including 29 rule-engine cases and 8 catalog integration cases. The recommendation test covers ranking, pagination, availability flags, profile isolation and fresh profile reads.
+- Backend clean package passed on Java 21 with 66 tests, including 29 rule-engine cases and 10 catalog integration cases. Application tests cover ownership, idempotency, optional documents, readiness invalidation, historical policies, self-report and archive.
 - The 6 catalog integration cases also passed against a temporary PostgreSQL 16 database using Hibernate create-drop. The configured project database was used for a read-only inventory query.
 - Frontend production build and ESLint for the changed frontend files passed. A Chromium smoke test with mocked API responses exercised administrator sign-in, draft validation, synthetic preview, stale-edit recovery, exact decimal round trips, publication, cloning, discard, archive, status filters and access errors.
 - A second Chromium smoke test used the current Spring Boot build and an isolated PostgreSQL 16 database. It covered student sign-in, bookmarking, persistence across reload, opening the policy from Saved Scholarships, notices after policy revision and archival, and removal.
 - The recommendations milestone passed a Chromium smoke test with Spring Boot and isolated PostgreSQL 16. It verified the dashboard preview, ordering, closed and unknown window filters, opening policy details, running an individual eligibility check and refreshing results after a saved profile change.
+- Application preparation passed a Chromium smoke test with Spring Boot and isolated PostgreSQL 16. It covered draft creation from the catalog, checklist editing, the readiness gate, status filtering, policy replacement, self-report and archive.
 - A read-only sign-in check against the existing local server on port 8080 succeeded and the current-user endpoint returned 200. The v1 catalog routes on that instance returned 500. The isolated test used separate ports and a separate database.
 - Qdrant and FastAPI integration tests are pending M08/M09.

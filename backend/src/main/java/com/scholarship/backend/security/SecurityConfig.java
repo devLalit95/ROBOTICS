@@ -45,7 +45,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/logout", "/api/auth/me").authenticated()
                         .requestMatchers("/api/users/me", "/api/users/me/**").authenticated()
                         .requestMatchers("/api/users/**", "/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/eligibility/**", "/api/v1/recommendations", "/api/v1/saved", "/api/v1/saved/**", "/api/students/**").hasRole("STUDENT")
+                        .requestMatchers("/api/v1/eligibility/**", "/api/v1/recommendations", "/api/v1/saved", "/api/v1/saved/**",
+                                "/api/v1/applications", "/api/v1/applications/**", "/api/students/**").hasRole("STUDENT")
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
@@ -64,7 +65,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(Arrays.asList(allowedOrigins));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
 
