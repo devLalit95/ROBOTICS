@@ -117,7 +117,9 @@ class CatalogIntegrationTest {
         as(admin, post(version + "/publish").contentType(MediaType.APPLICATION_JSON).content(lock(saved)))
                 .andExpect(status().isOk());
         as(student, get(download)).andExpect(status().isOk()).andExpect(content().bytes(bytes));
-        as(student, get(CATALOG + "/" + scholarshipId)).andExpect(jsonPath("$.documents[0].id").value(id));
+        as(student, get(CATALOG + "/" + scholarshipId))
+                .andExpect(jsonPath("$.documents[0].id").value(id))
+                .andExpect(jsonPath("$.reviewStale").value(true));
         as(admin, delete(ADMIN + "/documents/" + id)).andExpect(status().isConflict());
         as(student, post("/api/v1/applications").contentType(MediaType.APPLICATION_JSON)
                 .content(applicationRequest(versionId, "FRESH"))).andExpect(status().isCreated());

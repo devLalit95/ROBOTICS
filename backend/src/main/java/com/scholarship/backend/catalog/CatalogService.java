@@ -9,6 +9,7 @@ import com.scholarship.backend.exception.ResourceNotFoundException;
 import com.scholarship.backend.exception.UnauthorizedException;
 import com.scholarship.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -42,6 +43,9 @@ public class CatalogService {
     private final GuidelineService guidelines;
     private final EligibilityEngine engine = new EligibilityEngine();
 
+    @Value("${catalog.review-age-warning-days:180}")
+    private int reviewAgeWarningDays = 180;
+
     record VersionView(UUID id, UUID scholarshipId, String slug, int revision, CatalogVersion.Status status,
                        long lockVersion, Instant publishedAt, EligibilityEngine.Availability availability,
                        CatalogDraft draft) {
@@ -57,7 +61,7 @@ public class CatalogService {
 
     public record Detail(UUID id, UUID versionId, String slug, int revision,
                   EligibilityEngine.Availability availability, CatalogDraft policy, boolean saved,
-                  List<GuidelineService.Metadata> documents) {}
+                  boolean reviewStale, List<GuidelineService.Metadata> documents) {}
 
     public record ListPage<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
         static <T> ListPage<T> from(Page<T> page) {
@@ -89,16 +93,24 @@ public class CatalogService {
     public Detail current(UUID scholarshipId, String email) {
         var version = versions.findByScholarshipIdAndStatus(scholarshipId, PUBLISHED)
                 .orElseThrow(() -> new ResourceNotFoundException("Published scholarship was not found."));
+        LocalDate asOf = today();
         return new Detail(scholarshipId, version.getId(), version.getScholarship().getSlug(),
-                version.getRevision(), availability(version.getDraft(), today()), version.getDraft(),
-                bookmarks.existsByStudentEmailAndScholarshipId(email, scholarshipId), guidelines.metadataForVersion(version.getId()));
+                version.getRevision(), availability(version.getDraft(), asOf), version.getDraft(),
+                bookmarks.existsByStudentEmailAndScholarshipId(email, scholarshipId),
+                isReviewStale(version.getDraft(), asOf), guidelines.metadataForVersion(version.getId()));
     }
 
     public Optional<Detail> publishedVersion(UUID versionId) {
+        LocalDate asOf = today();
         return versions.findByIdAndStatus(versionId, PUBLISHED).map(version -> new Detail(
                 version.getScholarship().getId(), version.getId(), version.getScholarship().getSlug(),
-                version.getRevision(), availability(version.getDraft(), today()), version.getDraft(),
-                false, guidelines.metadataForVersion(version.getId())));
+                version.getRevision(), availability(version.getDraft(), asOf), version.getDraft(),
+                false, isReviewStale(version.getDraft(), asOf), guidelines.metadataForVersion(version.getId())));
+    }
+
+    private boolean isReviewStale(CatalogDraft draft, LocalDate asOf) {
+        return reviewAgeWarningDays > 0 && draft.sourceReviewedAt() != null
+                && draft.sourceReviewedAt().isBefore(asOf.minusDays(reviewAgeWarningDays));
     }
 
     public VersionView get(UUID versionId) {

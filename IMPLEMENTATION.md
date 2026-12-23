@@ -9,8 +9,8 @@ Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The i
 | Frontend | Node 20.20.2, npm 11.19.0, installed React/Vite/MUI/Axios dependencies, HTTP 200 on port 5173, production build passed | Existing lint baseline: 167 errors and 3 warnings. Add Vitest and Playwright coverage in the relevant feature phases. |
 | Backend | JDK 21 installed, Maven wrapper present, Spring Boot 3.2.0. The listener on port 8080 returned HTTP 401 for an unauthenticated /api/health request. | The inherited JAVA_HOME points at JDK 17. Set it to the JDK 21 installation for Maven. Verify application health and full student/admin flows against the revised contracts. |
 | Relational database | PostgreSQL 16.16 accepts connections. Read-only query to the configured myapp database found 11 public tables. Backend tests use H2. | Existing schema uses Hibernate update. Add Flyway migrations, PostgreSQL integration tests, and demo fixtures. |
-| Vector database | Docker and Compose are available. The local Docker cache contains qdrant/qdrant:latest. No Qdrant container or HTTP response on port 6333 during the audit. | Add a pinned Compose definition and test indexing and scoped retrieval in M08. |
-| Python and AI | Python 3.12.3 is installed. No AI service directory or listener on port 8000. The system Python lacks FastAPI, PyMuPDF, sentence-transformers, Qdrant client and pytest. | Add the private FastAPI service, pinned environment, embedding model, and optional LLM configuration when implementing M08/M09. |
+| Vector database | Docker and Compose are available. Added [infra/compose.yaml](infra/compose.yaml) for `qdrant/qdrant:latest` on ports 6333/6334. | Run `docker compose -f infra/compose.yaml up -d qdrant` for live Qdrant integration tests. |
+| Python and AI | Python 3.12.3 with `ai-service/` FastAPI app, `.venv`, PyMuPDF, Qdrant client, httpx, and pytest (9 tests passing). | Install `sentence-transformers` in `.venv` and configure optional LLM keys when running live embeddings/generation. |
 | API docs and storage | Existing REST controllers, with guideline metadata in the catalog. | Add springdoc, private guideline file storage and environment-specific configuration. |
 
 ## P0 module inventory
@@ -24,9 +24,9 @@ Baseline: [SRS v2.0](Smart_Scholarship_Eligibility_Assistant_SRS_v2.0.md). The i
 | M05 Eligibility | Java rule engine and student evaluation API using the current published version and signed-in student's profile | Complete typed profile mapping and batch recommendations |
 | M06 Discovery and saves | Published catalog search, pagination, policy detail, eligibility checks, bookmarks and personalized recommendations | Explore filters and alternate sorting, plus a configurable review-age warning |
 | M07 Preparation | Private version-pinned drafts, self-reported checklist, readiness gates, historical policy details and archive | Normalize policy document definitions when introducing Flyway migrations |
-| M08 Knowledge | Guideline metadata/mock upload UI | Private PDF/TXT ingestion, chunking, Qdrant indexing and authorized downloads |
-| M09 AI | Mock assistant responses | Backend routing, scoped evidence retrieval and deterministic fallback |
-| M10 Quality | Monitoring and existing auth/security tests | Audit events, deployment docs, integration and acceptance coverage |
+| M08 Knowledge | Guideline upload/download, SHA-256 deduplication, bounded async indexing lifecycle, and FastAPI/Qdrant ingestion | Live Qdrant + `sentence-transformers` smoke run |
+| M09 AI | Backend deterministic query router (`POST /api/v1/assistant/query`), PII redaction, allowlist-scoped retrieval, and React assistant UI | Live LLM / Qdrant end-to-end smoke run |
+| M10 Quality | `AuditEvent` logging, `GET /api/v1/health`, `GET /api/v1/admin/overview`, admin overview UI, `.env.example`, and `docs/operations.md` | PostgreSQL backup/restore drill |
 
 ## First implementation slice
 
@@ -92,7 +92,7 @@ To use the API directly, send the admin access token as a Bearer token and post 
 
 - **FR-DIS-05.** Use **Save scholarship** on a published policy, then open **Saved Scholarships** at `/saved`. Saved items open the current policy, indicate when it has been revised since saving and stay visible with an archive label after it leaves discovery. Archived entries can still be removed.
 - Student endpoints are `GET /api/v1/saved` with optional `page` and `size`, `PUT /api/v1/saved/{scholarshipId}`, and `DELETE /api/v1/saved/{scholarshipId}`. Save and removal are idempotent. Each bookmark belongs to the authenticated student and references the stable scholarship identity plus the policy version at the time of saving.
-- The catalog detail now shows the source review date and reviewed document requirements. A configurable review-age indicator is still open.
+- The catalog detail now shows the source review date, a configurable review-age warning (`catalog.review-age-warning-days`, default 180 days), and reviewed document requirements.
 
 ## Personalized recommendations
 
@@ -106,6 +106,12 @@ To use the API directly, send the admin access token as a Bearer token and post 
 - **FR-APP-04–05 and FR-APP-08.** Each item is labelled required or optional. Only required items contribute to readiness. **Mark ready** requires an open application window, a current published policy, potential eligibility and every required document marked available. The server recalculates those gates on reads and updates and returns an invalidated ready draft to Preparing.
 - **FR-APP-06–07.** Students can open the provider's official website themselves and later record an external application as self-reported, or archive their draft. Historical guidelines and completed checklists remain available to the owner. The system stores no student document files and sends no official applications.
 - The owner-scoped API supports `GET|POST /api/v1/applications`, `GET /api/v1/applications/{id}`, `GET /api/v1/applications/{id}/guideline`, and `PATCH` on `/{id}/checklist/{itemId}` and `/{id}/status`. Application and checklist records are relational. Checklist labels, mandatory flags and source evidence come from the pinned version's existing reviewed JSON definitions.
+
+## Guideline knowledge base, AI assistant, and operations (M08–M10)
+
+- **FR-KB-01–06 (M08).** Admins attach UTF-8 TXT or text-based PDF guidelines (up to 10 MiB / 100 pages / 250,000 chars) to draft versions, trigger indexing via `POST /api/v1/admin/documents/{id}/index`, and monitor `PENDING`/`PROCESSING`/`INDEXED`/`FAILED` status. Spring Boot claims rows transactionally, runs bounded async jobs via `GuidelineIngestionClient` to `ai-service` (`POST /internal/ingest`), reconciles interrupted `PROCESSING` rows on startup, and cleans up vectors on document removal.
+- **FR-AI-01–07 (M09).** Students query `POST /api/v1/assistant/query` (up to 1,000 chars) from `/assistant` with a published scholarship context selector and quick actions. `AssistantQueryService` redacts obvious email/phone/ID patterns, rejects non-current versions with `CLARIFICATION`, routes `SEARCH`/`ELIGIBILITY`/`DEADLINES`/`DOCUMENTS`/`BENEFITS` to authoritative Java services, and routes `GUIDELINE_QA` to `ai-service` (`POST /internal/retrieve`) scoped strictly to `INDEXED` documents for that published version, falling back to `EXCERPTS_ONLY` or `INSUFFICIENT_EVIDENCE` when no LLM or evidence is available.
+- **FR-ADM-01, FR-ADM-03, FR-OPS-01–03 (M10).** `AuditService` records catalog mutations, indexing outcomes, and `AUTH_LOGIN_FAILED` events without secrets. `GET /api/v1/health` checks PostgreSQL and `ai-service` reachability, `GET /api/v1/admin/overview` exposes aggregate counts and recent errors/events to `/admin/scholarships`, and `docs/operations.md` + `.env.example` document local startup and backup/restore.
 
 ## Local verification
 
@@ -121,11 +127,12 @@ npm run lint
 
 Omit Maven's `-o` flag if dependencies need downloading. Run lint and build independently so each result is visible.
 
-- Backend clean package passed on Java 21 with 66 tests, including 29 rule-engine cases and 10 catalog integration cases. Application tests cover ownership, idempotency, optional documents, readiness invalidation, historical policies, self-report and archive.
+- Backend tests passed on Java 21 (`./mvnw -o test`, 72 tests across rule engine, catalog, bookmarks, recommendations, applications, guideline indexing, assistant routing, and audit/operations, with `GuidelineIngestionClient` and `GuidelineRetrievalClient` mocked in their integration tests).
+- AI service tests passed (`cd ai-service && .venv/bin/pytest -v`, 9 tests covering ingestion auth, SHA-256 verification, PDF/TXT chunking, retrieval scope allowlist, deduplication, and grounded/fallback modes using fake embedder/vector store).
 - The 6 catalog integration cases also passed against a temporary PostgreSQL 16 database using Hibernate create-drop. The configured project database was used for a read-only inventory query.
 - Frontend production build and ESLint for the changed frontend files passed. A Chromium smoke test with mocked API responses exercised administrator sign-in, draft validation, synthetic preview, stale-edit recovery, exact decimal round trips, publication, cloning, discard, archive, status filters and access errors.
 - A second Chromium smoke test used the current Spring Boot build and an isolated PostgreSQL 16 database. It covered student sign-in, bookmarking, persistence across reload, opening the policy from Saved Scholarships, notices after policy revision and archival, and removal.
 - The recommendations milestone passed a Chromium smoke test with Spring Boot and isolated PostgreSQL 16. It verified the dashboard preview, ordering, closed and unknown window filters, opening policy details, running an individual eligibility check and refreshing results after a saved profile change.
 - Application preparation passed a Chromium smoke test with Spring Boot and isolated PostgreSQL 16. It covered draft creation from the catalog, checklist editing, the readiness gate, status filtering, policy replacement, self-report and archive.
 - A read-only sign-in check against the existing local server on port 8080 succeeded and the current-user endpoint returned 200. The v1 catalog routes on that instance returned 500. The isolated test used separate ports and a separate database.
-- Qdrant and FastAPI integration tests are pending M08/M09.
+- Live Qdrant + `sentence-transformers` end-to-end smoke run is pending container/model startup.

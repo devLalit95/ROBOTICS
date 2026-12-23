@@ -75,7 +75,12 @@ function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evalu
       {policy.provenance === 'DEMO' && <p><strong>Demo policy</strong> · {policy.demoReferenceText}</p>}
       {policy.sourceUrl && <a href={policy.sourceUrl} target="_blank" rel="noreferrer">{policy.sourceTitle}</a>}
       <GuidelineFiles documents={detail.documents} />
-      {policy.sourceReviewedAt && <p>Source reviewed on {policy.sourceReviewedAt}</p>}
+      {policy.sourceReviewedAt && (
+        <p>
+          Source reviewed on {policy.sourceReviewedAt}
+          {detail.reviewStale && ' · Review may be outdated — verify against the official guideline.'}
+        </p>
+      )}
       {policy.documentRequirements?.length > 0 && (
         <section aria-label="Document requirements">
           <h3>Document requirements</h3>
