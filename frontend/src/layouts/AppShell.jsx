@@ -29,6 +29,7 @@ const AppShell = ({ title, fullWidth = false, children }) => {
 
       {/* Main Body Area */}
       <div
+        className="app-body"
         style={{
           flex: 1,
           display: 'flex',

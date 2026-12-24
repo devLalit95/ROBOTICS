@@ -313,7 +313,6 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
           left: 0,
           bottom: 0,
           zIndex: 'var(--z-sticky, 1100)',
-          display: 'block',
         }}
         className="hidden-mobile"
       >

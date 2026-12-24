@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Menu,
   Search,
@@ -8,7 +8,8 @@ import {
   User,
   LogOut,
   X,
-  ChevronDown
+  ChevronDown,
+  ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -19,8 +20,9 @@ import { useTheme } from '../../context/ThemeContext';
  */
 const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, role, logout } = useAuth();
-  const { theme, toggleTheme, isDark } = useTheme();
+  const { toggleTheme, isDark } = useTheme();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -37,6 +39,20 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Close menu on route change and Escape key
+  useEffect(() => {
+    setIsUserMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!isUserMenuOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setIsUserMenuOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isUserMenuOpen]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
@@ -46,6 +62,7 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
 
   return (
     <header
+      className="app-topbar"
       style={{
         height: 'var(--topbar-height, 64px)',
         backgroundColor: 'var(--color-surface)',
@@ -157,7 +174,8 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
               cursor: 'pointer',
             }}
             aria-expanded={isUserMenuOpen}
-            aria-haspopup="true"
+            aria-haspopup="menu"
+            aria-label="Account menu"
           >
             <div
               style={{
@@ -189,10 +207,11 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
                 border: '1px solid var(--color-border)',
                 borderRadius: 'var(--radius-md)',
                 boxShadow: 'var(--shadow-md)',
-                zIndex: 'var(--z-dropdown, 1000)',
+                zIndex: 'var(--z-modal, 1300)',
                 padding: 'var(--space-2, 8px) 0',
                 animation: 'scaleUp var(--transition-fast) ease',
               }}
+              role="menu"
             >
               <div style={{ padding: 'var(--space-2, 8px) var(--space-4, 16px)', borderBottom: '1px solid var(--color-border)' }}>
                 <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -223,7 +242,8 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
                     setIsUserMenuOpen(false);
                     navigate('/profile');
                   }}
-                  className="btn-ghost"
+                  className="btn btn-ghost"
+                  role="menuitem"
                   style={{
                     width: '100%',
                     justifyContent: 'flex-start',
@@ -232,9 +252,30 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
                     height: '36px',
                   }}
                 >
-                  <User className="w-4 h-4 mr-2 text-secondary" />
+                  <User className="w-4 h-4 text-secondary" />
                   My Profile
                 </button>
+
+                {role === 'ADMIN' && (
+                  <button
+                    onClick={() => {
+                      setIsUserMenuOpen(false);
+                      navigate('/admin/scholarships');
+                    }}
+                    className="btn btn-ghost"
+                    role="menuitem"
+                    style={{
+                      width: '100%',
+                      justifyContent: 'flex-start',
+                      padding: '8px 16px',
+                      fontSize: '0.8125rem',
+                      height: '36px',
+                    }}
+                  >
+                    <ShieldCheck className="w-4 h-4 text-secondary" />
+                    Admin Portal
+                  </button>
+                )}
               </div>
 
               <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '4px' }}>
@@ -244,7 +285,8 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
                     logout();
                     navigate('/login');
                   }}
-                  className="btn-ghost"
+                  className="btn btn-ghost"
+                  role="menuitem"
                   style={{
                     width: '100%',
                     justifyContent: 'flex-start',
@@ -254,7 +296,7 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
                     color: 'var(--color-error)',
                   }}
                 >
-                  <LogOut className="w-4 h-4 mr-2" />
+                  <LogOut className="w-4 h-4" />
                   Sign Out
                 </button>
               </div>
