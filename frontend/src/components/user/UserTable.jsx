@@ -1,4 +1,5 @@
-import { Shield, CheckCircle, XCircle, Edit } from 'lucide-react';
+import { Shield, Edit, CheckCircle, XCircle } from 'lucide-react';
+import StatusBadge from '../ui/StatusBadge';
 
 const UserTable = ({ users, isLoading, onEdit, onToggleStatus, statusDisabled, onSelect, selectedUser }) => {
   if (isLoading) {
@@ -34,10 +35,10 @@ const UserTable = ({ users, isLoading, onEdit, onToggleStatus, statusDisabled, o
 
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
+    return new Date(dateString).toLocaleDateString('en-GB', {
+      day: 'numeric',
       month: 'short',
-      day: 'numeric'
+      year: 'numeric',
     });
   };
 
@@ -47,100 +48,96 @@ const UserTable = ({ users, isLoading, onEdit, onToggleStatus, statusDisabled, o
         <table className="w-full">
           <thead>
             <tr className="border-b border-border">
-              <th className="text-left px-6 py-4 text-label font-medium text-text-secondary">
+              <th className="text-left px-4 py-3 text-label font-medium text-text-secondary whitespace-nowrap">
                 User
               </th>
-              <th className="text-left px-6 py-4 text-label font-medium text-text-secondary">
+              <th className="text-left px-4 py-3 text-label font-medium text-text-secondary whitespace-nowrap">
                 Email
               </th>
-              <th className="text-left px-6 py-4 text-label font-medium text-text-secondary">
+              <th className="text-left px-4 py-3 text-label font-medium text-text-secondary whitespace-nowrap">
                 Role
               </th>
-              <th className="text-left px-6 py-4 text-label font-medium text-text-secondary">
+              <th className="text-left px-4 py-3 text-label font-medium text-text-secondary whitespace-nowrap">
                 Status
               </th>
-              <th className="text-left px-6 py-4 text-label font-medium text-text-secondary">
+              <th className="text-left px-4 py-3 text-label font-medium text-text-secondary whitespace-nowrap">
                 Joined
               </th>
-              <th className="text-right px-6 py-4 text-label font-medium text-text-secondary">
+              <th className="text-right px-4 py-3 text-label font-medium text-text-secondary whitespace-nowrap">
                 Actions
               </th>
             </tr>
           </thead>
           <tbody>
-            {users.map((user) => (
-              <tr
-                key={user.id}
-                onClick={() => onSelect?.(user)}
-                className={`border-b border-border transition-colors ${
-                  selectedUser?.id === user.id ? 'bg-primary-tint' : 'hover:bg-surface-sunken'
-                } ${onSelect ? 'cursor-pointer' : ''}`}
-              >
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-primary-tint flex items-center justify-center">
-                      <span className="text-body font-semibold text-primary">
-                        {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-                      </span>
+            {users.map((user) => {
+              const selected = selectedUser?.id === user.id;
+              return (
+                <tr
+                  key={user.id}
+                  onClick={() => onSelect?.(user)}
+                  className={`border-b border-border transition-colors ${
+                    selected
+                      ? 'bg-primary-tint shadow-[inset_3px_0_0_var(--color-primary)]'
+                      : 'hover:bg-surface-sunken'
+                  } ${onSelect ? 'cursor-pointer' : ''}`}
+                >
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-primary-tint flex items-center justify-center flex-shrink-0">
+                        <span className="text-body-sm font-semibold text-primary">
+                          {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-body font-medium text-text-primary whitespace-nowrap">
+                          {user.name || 'Unknown User'}
+                        </p>
+                        <p className="text-body-sm text-text-muted whitespace-nowrap">
+                          {user.mobile || 'N/A'}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-body font-medium text-text-primary">
-                        {user.name || 'Unknown User'}
-                      </p>
-                      <p className="text-body-sm text-text-muted">{user.mobile || 'N/A'}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="text-body text-text-primary whitespace-nowrap" title={user.email}>
+                      {user.email || 'N/A'}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <StatusBadge status="info" label={user.role === 'ADMIN' ? 'Admin' : 'Student'} />
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <StatusBadge status={user.status ? 'active' : 'inactive'} label={user.status ? 'Active' : 'Inactive'} />
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <p className="text-body-sm text-text-secondary">{formatDate(user.createdAt)}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onToggleStatus(user); }}
+                        disabled={statusDisabled?.(user)}
+                        className="p-1.5 hover:bg-surface-sunken rounded transition-colors disabled:opacity-50"
+                        title={user.status ? 'Deactivate user' : 'Activate user'}
+                      >
+                        {user.status ? (
+                          <XCircle className="w-4 h-4 text-error" />
+                        ) : (
+                          <CheckCircle className="w-4 h-4 text-success" />
+                        )}
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onEdit(user); }}
+                        className="p-1.5 hover:bg-surface-sunken rounded transition-colors"
+                        title="Edit user"
+                      >
+                        <Edit className="w-4 h-4 text-text-secondary" />
+                      </button>
                     </div>
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <p className="text-body text-text-primary">{user.email || 'N/A'}</p>
-                </td>
-                <td className="px-6 py-4">
-                  <span className="px-2 py-1 rounded-full bg-primary-tint text-primary text-body-sm font-medium">
-                    {user.role || 'STUDENT'}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-2">
-                    {user.status ? (
-                      <CheckCircle className="w-4 h-4 text-success" />
-                    ) : (
-                      <XCircle className="w-4 h-4 text-error" />
-                    )}
-                    <span className={`text-body-sm ${
-                      user.status ? 'text-success' : 'text-error'
-                    }`}>
-                      {user.status ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <p className="text-body text-text-secondary">{formatDate(user.createdAt)}</p>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      onClick={() => onToggleStatus(user)}
-                      disabled={statusDisabled?.(user)}
-                      className="p-2 hover:bg-surface-sunken rounded-lg transition-colors"
-                      title={user.status ? 'Deactivate user' : 'Activate user'}
-                    >
-                      {user.status ? (
-                        <XCircle className="w-4 h-4 text-error" />
-                      ) : (
-                        <CheckCircle className="w-4 h-4 text-success" />
-                      )}
-                    </button>
-                    <button
-                      onClick={() => onEdit(user)}
-                      className="p-2 hover:bg-surface-sunken rounded-lg transition-colors"
-                      title="Edit user"
-                    >
-                      <Edit className="w-4 h-4 text-text-secondary" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

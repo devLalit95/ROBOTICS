@@ -1,21 +1,17 @@
-import React from 'react';
-import { User, Mail, Phone, Calendar, Shield, CheckCircle, XCircle } from 'lucide-react';
+import { User, Mail, Phone, Calendar, Shield, Pencil } from 'lucide-react';
+import StatusBadge from '../ui/StatusBadge';
+import Button from '../ui/Button';
 
-const UserProfileCard = ({ user, isLoading, onEdit }) => {
+const UserProfileCard = ({ user, isLoading, onEdit, onToggleStatus, statusDisabled }) => {
   if (isLoading) {
     return (
-      <div className="card animate-pulse">
-        <div className="flex items-center gap-4 mb-6">
-          <div className="w-16 h-16 rounded-full bg-surface-sunken"></div>
+      <div className="card card--compact animate-pulse">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-12 h-12 rounded-full bg-surface-sunken"></div>
           <div className="flex-1">
-            <div className="h-6 bg-surface-sunken rounded mb-2 w-1/2"></div>
+            <div className="h-5 bg-surface-sunken rounded mb-2 w-1/2"></div>
             <div className="h-4 bg-surface-sunken rounded w-1/3"></div>
           </div>
-        </div>
-        <div className="space-y-3">
-          <div className="h-4 bg-surface-sunken rounded w-full"></div>
-          <div className="h-4 bg-surface-sunken rounded w-2/3"></div>
-          <div className="h-4 bg-surface-sunken rounded w-1/2"></div>
         </div>
       </div>
     );
@@ -32,92 +28,74 @@ const UserProfileCard = ({ user, isLoading, onEdit }) => {
 
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
+    return new Date(dateString).toLocaleDateString('en-GB', {
+      day: 'numeric',
       month: 'short',
-      day: 'numeric'
+      year: 'numeric',
     });
   };
 
+  const details = [
+    { icon: Mail, label: 'Email', value: user.email || 'N/A' },
+    { icon: Phone, label: 'Mobile', value: user.mobile || 'N/A' },
+    { icon: Calendar, label: 'Member Since', value: formatDate(user.createdAt) },
+    {
+      icon: Shield,
+      label: 'Account Status',
+      value: user.status ? 'Account is active' : 'Account is inactive',
+    },
+  ];
+
   return (
-    <div className="card">
-      <div className="flex items-start justify-between mb-6">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-primary-tint flex items-center justify-center">
-            <span className="text-h3 font-semibold text-primary">
-              {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-            </span>
-          </div>
-          <div>
-            <h3 className="text-h3 font-semibold text-text-primary mb-1">
-              {user.name || 'Unknown User'}
-            </h3>
-            <div className="flex items-center gap-2">
-              <span className={`px-2 py-1 rounded-full text-body-sm font-medium ${
-                user.status 
-                  ? 'bg-success-tint text-success' 
-                  : 'bg-error-tint text-error'
-              }`}>
-                {user.status ? 'Active' : 'Inactive'}
-              </span>
-              <span className="px-2 py-1 rounded-full bg-primary-tint text-primary text-body-sm font-medium">
-                {user.role || 'STUDENT'}
-              </span>
-            </div>
-          </div>
+    <div className="card card--compact">
+      <div className="flex items-center gap-3 mb-4">
+        <div className="w-12 h-12 rounded-full bg-primary-tint flex items-center justify-center flex-shrink-0">
+          <span className="text-h4 font-semibold text-primary">
+            {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+          </span>
         </div>
-        {onEdit && (
-          <button
-            onClick={onEdit}
-            className="text-text-link hover:underline text-body-sm"
-          >
-            Edit Profile
-          </button>
-        )}
-      </div>
-
-      <div className="space-y-4">
-        <div className="flex items-start gap-3">
-          <Mail className="w-5 h-5 text-text-muted mt-0.5 flex-shrink-0" />
-          <div>
-            <p className="text-body-sm text-text-muted mb-1">Email</p>
-            <p className="text-body text-text-primary">{user.email || 'N/A'}</p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-3">
-          <Phone className="w-5 h-5 text-text-muted mt-0.5 flex-shrink-0" />
-          <div>
-            <p className="text-body-sm text-text-muted mb-1">Mobile</p>
-            <p className="text-body text-text-primary">{user.mobile || 'N/A'}</p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-3">
-          <Calendar className="w-5 h-5 text-text-muted mt-0.5 flex-shrink-0" />
-          <div>
-            <p className="text-body-sm text-text-muted mb-1">Member Since</p>
-            <p className="text-body text-text-primary">{formatDate(user.createdAt)}</p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-3">
-          <Shield className="w-5 h-5 text-text-muted mt-0.5 flex-shrink-0" />
-          <div>
-            <p className="text-body-sm text-text-muted mb-1">Account Status</p>
-            <div className="flex items-center gap-2">
-              {user.status ? (
-                <CheckCircle className="w-4 h-4 text-success" />
-              ) : (
-                <XCircle className="w-4 h-4 text-error" />
-              )}
-              <p className="text-body text-text-primary">
-                {user.status ? 'Account is active' : 'Account is inactive'}
-              </p>
-            </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-h4 font-semibold text-text-primary truncate">
+            {user.name || 'Unknown User'}
+          </h3>
+          <div className="flex items-center gap-1.5 mt-1">
+            <StatusBadge status="info" label={user.role === 'ADMIN' ? 'Admin' : 'Student'} />
+            <StatusBadge status={user.status ? 'active' : 'inactive'} label={user.status ? 'Active' : 'Inactive'} />
           </div>
         </div>
       </div>
+
+      <dl className="space-y-2.5 mb-4">
+        {details.map(({ icon: Icon, label, value }) => (
+          <div key={label} className="flex items-start gap-2.5">
+            <Icon className="w-4 h-4 text-text-muted mt-0.5 flex-shrink-0" />
+            <div className="min-w-0">
+              <dt className="text-body-sm text-text-muted">{label}</dt>
+              <dd className="text-body-sm text-text-primary break-words">{value}</dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+
+      {(onEdit || onToggleStatus) && (
+        <div className="flex items-center gap-2 pt-3 border-t border-border">
+          {onEdit && (
+            <Button variant="outline" size="small" onClick={onEdit}>
+              <Pencil className="w-3.5 h-3.5" /> Edit
+            </Button>
+          )}
+          {onToggleStatus && (
+            <Button
+              variant={user.status ? 'outline' : 'primary'}
+              size="small"
+              onClick={onToggleStatus}
+              disabled={statusDisabled}
+            >
+              {user.status ? 'Deactivate' : 'Activate'}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

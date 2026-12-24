@@ -122,21 +122,13 @@ const UserManagementPage = () => {
 
   return (
     <AppShell title="User Management">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-h1 font-semibold text-text-primary mb-1">User Management</h1>
-          <p className="text-body text-text-secondary">
-            Manage user accounts and activation status ({users.length} total)
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 min-w-0">
           <UserFilters
             filters={filters}
             onFilterChange={setFilters}
             onReset={() => setFilters(EMPTY_FILTERS)}
+            resultCount={filteredUsers.length}
           />
 
           {error && <p role="alert" className="text-error mb-3">{error}</p>}
@@ -153,12 +145,14 @@ const UserManagementPage = () => {
         </div>
 
         <div className="lg:col-span-1">
-          <div className="sticky top-6">
-            <h3 className="text-h4 font-semibold text-text-primary mb-4">Selected User</h3>
+          <div className="sticky top-4 space-y-3">
+            <h3 className="text-h4 font-semibold text-text-primary">Selected User</h3>
             {selectedUser ? (
               <UserProfileCard
                 user={selectedUser}
                 onEdit={() => openEdit(selectedUser)}
+                onToggleStatus={() => handleToggleStatus(selectedUser)}
+                statusDisabled={changingStatus || isSelf(selectedUser)}
               />
             ) : (
               <div className="card text-center py-8">
