@@ -1,172 +1,165 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Shield, Plus, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Shield, AlertCircle } from 'lucide-react';
+import AppShell from '../layouts/AppShell';
+import Button from '../components/ui/Button';
+import Input from '../components/ui/Input';
+import Modal from '../components/ui/Modal';
 import UserProfileCard from '../components/user/UserProfileCard';
 import UserTable from '../components/user/UserTable';
 import UserFilters from '../components/user/UserFilters';
-import Button from '../components/ui/Button';
-import authService from '../services/authService';
 import userService from '../services/userService';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+
+const EMPTY_FILTERS = { search: '', role: '', status: '' };
 
 const UserManagementPage = () => {
-  const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
+  const { addToast } = useToast();
+
   const [users, setUsers] = useState([]);
-  const [filteredUsers, setFilteredUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filters, setFilters] = useState({
-    search: '',
-    role: '',
-    status: ''
-  });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [selectedUser, setSelectedUser] = useState(null);
 
-  useEffect(() => {
-    if (!authService.isAuthenticated()) {
-      navigate('/login');
-      return;
-    }
+  // Edit modal state
+  const [editingUser, setEditingUser] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', mobile: '' });
+  const [isSaving, setIsSaving] = useState(false);
 
-    const currentUser = authService.getUserFromStorage();
-    if (currentUser?.role !== 'ADMIN') {
-      setError('Access denied. Admin privileges required.');
-      setIsLoading(false);
-      return;
-    }
-
-    fetchUsers();
-  }, [navigate]);
-
-  useEffect(() => {
-    applyFilters();
-  }, [users, filters]);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     setIsLoading(true);
     setError('');
-    
     try {
       const data = await userService.getAllUsers();
-      setUsers(data);
-      setFilteredUsers(data);
-    } catch (error) {
-      console.error('Error fetching users:', error);
-      setError('Failed to load users. Please try again.');
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (failure) {
+      setError(failure.response?.data?.message || 'Failed to load users. Please try again.');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const applyFilters = () => {
-    let filtered = [...users];
+  useEffect(() => {
+    const timer = setTimeout(fetchUsers, 0);
+    return () => clearTimeout(timer);
+  }, [fetchUsers]);
 
+  const filteredUsers = users.filter((user) => {
     if (filters.search) {
-      const searchLower = filters.search.toLowerCase();
-      filtered = filtered.filter(user => 
-        user.name?.toLowerCase().includes(searchLower) ||
-        user.email?.toLowerCase().includes(searchLower)
-      );
+      const q = filters.search.toLowerCase();
+      if (!user.name?.toLowerCase().includes(q) && !user.email?.toLowerCase().includes(q)) return false;
     }
+    if (filters.role && user.role !== filters.role) return false;
+    if (filters.status !== '' && user.status !== (filters.status === 'true')) return false;
+    return true;
+  });
 
-    if (filters.role) {
-      filtered = filtered.filter(user => user.role === filters.role);
-    }
-
-    if (filters.status !== '') {
-      filtered = filtered.filter(user => user.status === (filters.status === 'true'));
-    }
-
-    setFilteredUsers(filtered);
-  };
-
-  const handleFilterChange = (newFilters) => {
-    setFilters(newFilters);
-  };
-
-  const handleResetFilters = () => {
-    setFilters({ search: '', role: '', status: '' });
-  };
-
-  const handleEditUser = (user) => {
-    setSelectedUser(user);
-    // In a real implementation, this would open an edit modal
-    console.log('Edit user:', user);
-  };
-
-  const handleDeleteUser = async (user) => {
-    if (!window.confirm(`Are you sure you want to delete ${user.name}?`)) {
-      return;
-    }
-
-    try {
-      await userService.deleteUser(user.id);
-      // Refresh the user list
-      await fetchUsers();
-    } catch (error) {
-      console.error('Error deleting user:', error);
-      setError('Failed to delete user. Please try again.');
-    }
-  };
+  const isSelf = (user) => user && currentUser && user.email === currentUser.email;
 
   const handleToggleStatus = async (user) => {
+    if (isSelf(user)) {
+      addToast({ type: 'warning', title: 'Not allowed', message: 'You cannot deactivate your own account.' });
+      return;
+    }
+    const newStatus = !user.status;
     try {
-      const newStatus = !user.status;
       await userService.updateUserStatus(user.id, newStatus);
-      // Refresh the user list
+      addToast({
+        type: 'success',
+        title: newStatus ? 'User Activated' : 'User Deactivated',
+        message: `${user.name || user.email} is now ${newStatus ? 'active' : 'inactive'}.`,
+      });
       await fetchUsers();
-    } catch (error) {
-      console.error('Error updating user status:', error);
-      setError('Failed to update user status. Please try again.');
+    } catch (failure) {
+      addToast({ type: 'error', title: 'Update Failed', message: failure.response?.data?.message || 'Could not update user status.' });
     }
   };
 
-  if (error && !isLoading) {
+  // "Delete" is a soft delete (deactivate) — the backend has no hard delete.
+  const handleDeleteUser = async (user) => {
+    if (isSelf(user)) {
+      addToast({ type: 'warning', title: 'Not allowed', message: 'You cannot deactivate your own account.' });
+      return;
+    }
+    if (!window.confirm(`Deactivate ${user.name || user.email}? They will no longer be able to sign in.`)) return;
+    try {
+      await userService.deleteUser(user.id);
+      addToast({ type: 'success', title: 'User Deactivated', message: `${user.name || user.email} can no longer sign in.` });
+      setSelectedUser(null);
+      await fetchUsers();
+    } catch (failure) {
+      addToast({ type: 'error', title: 'Delete Failed', message: failure.response?.data?.message || 'Could not deactivate user.' });
+    }
+  };
+
+  const openEdit = (user) => {
+    setEditingUser(user);
+    setEditForm({ name: user.name || '', mobile: user.mobile || '' });
+  };
+
+  const handleSaveEdit = async (e) => {
+    e?.preventDefault();
+    if (!editingUser) return;
+    setIsSaving(true);
+    try {
+      await userService.updateUser(editingUser.id, {
+        name: editForm.name.trim(),
+        mobile: editForm.mobile.trim(),
+      });
+      addToast({ type: 'success', title: 'User Updated', message: `${editForm.name || editingUser.email} was updated.` });
+      setEditingUser(null);
+      await fetchUsers();
+    } catch (failure) {
+      addToast({ type: 'error', title: 'Update Failed', message: failure.response?.data?.message || 'Could not update user.' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (error && users.length === 0 && !isLoading) {
     return (
-      <div className="container mx-auto p-8">
+      <AppShell title="User Management">
         <div className="card max-w-md mx-auto text-center py-8">
           <AlertCircle className="w-12 h-12 text-error mx-auto mb-4" />
-          <h2 className="text-h2 font-semibold text-text-primary mb-2">Access Denied</h2>
+          <h2 className="text-h2 font-semibold text-text-primary mb-2">Could not load users</h2>
           <p className="text-body text-text-secondary mb-6">{error}</p>
-          <Button
-            variant="primary"
-            onClick={() => navigate('/dashboard')}
-          >
-            Back to Dashboard
-          </Button>
+          <Button variant="primary" onClick={fetchUsers}>Retry</Button>
         </div>
-      </div>
+      </AppShell>
     );
   }
 
   return (
-    <div className="container mx-auto p-8">
-      <div className="flex items-center justify-between mb-8">
+    <AppShell title="User Management">
+      <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-h1 font-semibold text-text-primary mb-2">User Management</h1>
+          <h1 className="text-h1 font-semibold text-text-primary mb-1">User Management</h1>
           <p className="text-body text-text-secondary">
-            Manage user accounts, roles, and permissions
+            Manage user accounts and activation status ({users.length} total)
           </p>
         </div>
-        <Button variant="primary" className="flex items-center gap-2">
-          <Plus className="w-4 h-4" />
-          Add User
-        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <UserFilters
             filters={filters}
-            onFilterChange={handleFilterChange}
-            onReset={handleResetFilters}
+            onFilterChange={setFilters}
+            onReset={() => setFilters(EMPTY_FILTERS)}
           />
-          
+
+          {error && <p role="alert" className="text-error mb-3">{error}</p>}
+
           <UserTable
             users={filteredUsers}
             isLoading={isLoading}
-            onEdit={handleEditUser}
+            onEdit={openEdit}
             onDelete={handleDeleteUser}
             onToggleStatus={handleToggleStatus}
+            onSelect={setSelectedUser}
+            selectedUser={selectedUser}
           />
         </div>
 
@@ -176,7 +169,7 @@ const UserManagementPage = () => {
             {selectedUser ? (
               <UserProfileCard
                 user={selectedUser}
-                onEdit={() => handleEditUser(selectedUser)}
+                onEdit={() => openEdit(selectedUser)}
               />
             ) : (
               <div className="card text-center py-8">
@@ -190,7 +183,39 @@ const UserManagementPage = () => {
           </div>
         </div>
       </div>
-    </div>
+
+      {/* Edit user modal — name & mobile are the only admin-editable fields */}
+      <Modal
+        isOpen={Boolean(editingUser)}
+        onClose={() => setEditingUser(null)}
+        title="Edit User"
+        subtitle={editingUser?.email}
+        size="small"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEditingUser(null)}>Cancel</Button>
+            <Button variant="primary" loading={isSaving} onClick={handleSaveEdit}>Save Changes</Button>
+          </>
+        }
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <Input
+            label="Full Name"
+            value={editForm.name}
+            onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
+            required
+          />
+          <Input
+            label="Mobile Number"
+            value={editForm.mobile}
+            onChange={(e) => setEditForm((prev) => ({ ...prev, mobile: e.target.value }))}
+          />
+          <p className="text-caption text-muted">
+            Email, role, and password cannot be changed here.
+          </p>
+        </form>
+      </Modal>
+    </AppShell>
   );
 };
 

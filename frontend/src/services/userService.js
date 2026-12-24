@@ -60,13 +60,33 @@ const userService = {
     return response.data;
   },
 
-  // Deactivate user (admin only)
+  // Deactivate user (admin only) — soft delete, sets status=false
   deactivateUser: async (id) => {
     const token = localStorage.getItem('token');
     const response = await axios.delete(`${API_BASE_URL}/users/${id}`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
+    });
+    return response.data;
+  },
+
+  // Delete user (admin only) — alias for deactivate; there is no hard delete
+  deleteUser: async (id) => {
+    return userService.deactivateUser(id);
+  },
+
+  // Toggle account status (admin only)
+  updateUserStatus: async (id, status) => {
+    const token = localStorage.getItem('token');
+    const url = status
+      ? `${API_BASE_URL}/users/${id}/activate`
+      : `${API_BASE_URL}/users/${id}`;
+    const response = await axios({
+      method: status ? 'put' : 'delete',
+      url,
+      headers: { Authorization: `Bearer ${token}` },
+      ...(status ? { data: {} } : {}),
     });
     return response.data;
   },

@@ -1,15 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
-  User,
-  GraduationCap,
-  Landmark,
-  Shield,
-  FileCheck,
-  CheckCircle2,
-  AlertCircle,
   Save,
   RotateCcw,
-  Upload
 } from 'lucide-react';
 import AppShell from '../layouts/AppShell';
 import Tabs from '../components/ui/Tabs';
@@ -20,70 +12,68 @@ import StatusBadge from '../components/ui/StatusBadge';
 import DocumentCard from '../components/documents/DocumentCard';
 import FileUpload from '../components/documents/FileUpload';
 import { useAuth } from '../context/AuthContext';
+import { useProfile } from '../context/ProfileContext';
 import { useToast } from '../context/ToastContext';
-import studentProfileService from '../services/studentProfileService';
 import documentService from '../services/documentService';
+import { GENDER_OPTIONS, CATEGORY_OPTIONS, EDUCATION_LEVEL_OPTIONS } from '../services/profileService';
+import { formatDate } from '../components/scholarships/labels';
+
+const money = (value) =>
+  value === null || value === undefined || Number.isNaN(Number(value))
+    ? '—'
+    : `₹${Number(value).toLocaleString('en-IN')}`;
+
+const num = (value) => (value === null || value === undefined ? '' : value);
 
 /**
- * Student Profile Page conforming to design.md §35.4
+ * Student Profile Page — backed by /api/students/me via ProfileContext.
  */
 const ProfilePage = () => {
   const { user, updateUserProfile } = useAuth();
+  const { view, completionPercentage, loading: profileLoading, error: profileError, save, refresh } = useProfile();
   const { addToast } = useToast();
 
   const [activeTab, setActiveTab] = useState('academic');
-  const [profile, setProfile] = useState(null);
+  const [form, setForm] = useState(null);
   const [documents, setDocuments] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [errors, setErrors] = useState({});
 
+  // Load documents (separate module) once.
   useEffect(() => {
-    const loadProfileData = async () => {
-      setIsLoading(true);
-      try {
-        const [profileData, docsData] = await Promise.all([
-          studentProfileService.getProfile(),
-          documentService.getStudentDocuments(),
-        ]);
-        setProfile(profileData);
-        setDocuments(docsData);
-      } catch (err) {
-        console.error('Error loading profile:', err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadProfileData();
+    documentService.getStudentDocuments()
+      .then(setDocuments)
+      .catch(() => setDocuments([]));
   }, []);
 
+  // Sync the editable form whenever the shared profile object changes.
+  const [syncedView, setSyncedView] = useState(undefined);
+  if (!profileLoading && syncedView !== view) {
+    setSyncedView(view);
+    setForm(view
+      ? { ...view, dob: view.dob ?? '', gender: view.genderCode || '', hasDisability: view.hasDisability }
+      : {});
+  }
+
   const handleChange = (field, value) => {
-    setProfile((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
-    if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: undefined }));
-    }
+    setForm((prev) => ({ ...(prev || {}), [field]: value }));
   };
 
   const handleSave = async (e) => {
     if (e) e.preventDefault();
     setIsSaving(true);
     try {
-      const updated = await studentProfileService.updateProfile(profile);
-      setProfile(updated);
-      updateUserProfile({ name: updated.fullName });
+      const saved = await save(form || {});
+      updateUserProfile({ name: saved?.userName || user?.name });
       addToast({
         type: 'success',
         title: 'Profile Updated',
-        message: 'Your profile changes were saved and eligibility scores re-evaluated.',
+        message: 'Your profile changes were saved. Recommendations and eligibility will use the updated data.',
       });
     } catch (err) {
       addToast({
         type: 'error',
         title: 'Error Saving Profile',
-        message: 'Could not complete profile update. Please retry.',
+        message: err.message || 'Could not complete profile update. Please retry.',
       });
     } finally {
       setIsSaving(false);
@@ -100,11 +90,11 @@ const ProfilePage = () => {
     addToast({
       type: 'success',
       title: 'Document Uploaded',
-      message: `${fileInfo.name} was successfully attached and queued for verification.`,
+      message: `${fileInfo.name} was successfully attached.`,
     });
   };
 
-  if (isLoading || !profile) {
+  if (profileLoading && !form) {
     return (
       <AppShell title="Student Profile">
         <div className="card text-center p-8">
@@ -115,26 +105,26 @@ const ProfilePage = () => {
     );
   }
 
-  const completion = profile.completionPercentage || 85;
+  const completion = completionPercentage ?? 0;
+  const displayName = view?.fullName || user?.name || 'Student';
 
   const profileTabs = [
     { id: 'academic', label: 'Academic Information' },
     { id: 'financial', label: 'Financial & Income' },
-    { id: 'demographic', label: 'Category & Demographic' },
+    { id: 'demographic', label: 'Personal & Demographic' },
     { id: 'documents', label: `Documents (${documents.length})` },
   ];
 
   return (
     <AppShell title="Student Profile">
+      {profileError && <p role="alert" className="text-error">{profileError}</p>}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Profile Summary Card (4 cols) (§35.4) */}
+        {/* Left Column: Profile Summary Card */}
         <div style={{ gridColumn: 'span 4 / span 4' }}>
           <div className="card sticky" style={{ top: '88px' }}>
             <div className="flex flex-col items-center text-center pb-4 mb-4" style={{ borderBottom: '1px solid var(--color-border)' }}>
-              {/* Profile Avatar with completion ring */}
               <div
                 style={{
-                  position: 'relative',
                   width: '80px',
                   height: '80px',
                   borderRadius: '50%',
@@ -149,20 +139,23 @@ const ProfilePage = () => {
                   border: '3px solid var(--color-primary)',
                 }}
               >
-                {profile.fullName ? profile.fullName.charAt(0) : 'A'}
+                {displayName ? displayName.charAt(0).toUpperCase() : 'S'}
               </div>
 
-              <h2 className="text-h3 font-semibold text-primary">{profile.fullName}</h2>
-              <p className="text-body-sm text-secondary mt-0.5">{profile.course}</p>
-              <p className="text-caption text-muted">{profile.institution}</p>
+              <h2 className="text-h3 font-semibold text-primary">{displayName}</h2>
+              <p className="text-body-sm text-secondary mt-0.5">{view?.course || 'No course on file'}</p>
+              <p className="text-caption text-muted">{view?.institution || '—'}</p>
 
               <div className="flex gap-2 mt-3">
-                <StatusBadge status="active" label="Student Verified" />
-                {/* <StatusBadge status="info" label={profile.category || 'OBC'} /> */}
+                <StatusBadge status="active" label={view ? 'Profile Saved' : 'No Profile Yet'} />
+                {view?.category && <StatusBadge status="info" label={view.category} />}
               </div>
+              {view?.updatedAt && (
+                <p className="text-caption text-muted mt-2">Last updated {formatDate(view.updatedAt)}</p>
+              )}
             </div>
 
-            {/* Profile Completion Meter (§25) */}
+            {/* Profile Completion Meter — real backend percentage */}
             <div className="mb-4">
               <div className="flex items-center justify-between text-body-sm mb-1.5">
                 <span className="font-medium text-secondary">Profile Completeness</span>
@@ -187,33 +180,33 @@ const ProfilePage = () => {
                 />
               </div>
               <p className="text-caption text-muted mt-2">
-                High profile completion directly enables instant automated verification by the eligibility engine.
+                Complete fields feed directly into the eligibility engine.
               </p>
             </div>
 
-            {/* Quick Meta List */}
+            {/* Quick Meta List — only real fields */}
             <div className="space-y-2 text-caption pt-3" style={{ borderTop: '1px solid var(--color-border)' }}>
               <div className="flex justify-between">
-                <span className="text-muted">Aadhaar Linked:</span>
-                <span className="font-medium text-primary">{profile.aadhaarNumber}</span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-muted">State / Domicile:</span>
-                <span className="font-medium text-primary">{profile.state}</span>
+                <span className="font-medium text-primary">{view?.domicile || view?.state || '—'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted">Annual Income:</span>
-                <span className="font-medium text-primary">₹{Number(profile.annualIncome).toLocaleString('en-IN')}</span>
+                <span className="font-medium text-primary">{money(view?.annualIncome)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted">Current CGPA:</span>
-                <span className="font-medium text-primary">{profile.currentCgpa} / 10.0</span>
+                <span className="font-medium text-primary">{view?.currentCgpa ?? '—'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">Category:</span>
+                <span className="font-medium text-primary">{view?.category || '—'}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right Column: Tabbed Sections Forms (8 cols) (§35.4) */}
+        {/* Right Column: Tabbed Forms */}
         <div style={{ gridColumn: 'span 8 / span 8' }}>
           <div className="card">
             <Tabs
@@ -227,32 +220,30 @@ const ProfilePage = () => {
               {activeTab === 'academic' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Input
+                    <Select
                       label="Education Level"
-                      value={profile.educationLevel || ''}
+                      value={form?.educationLevel || ''}
                       onChange={(e) => handleChange('educationLevel', e.target.value)}
-                      required
+                      options={[{ value: '', label: 'Select level' }, ...EDUCATION_LEVEL_OPTIONS]}
                     />
                     <Input
                       label="Degree / Course"
-                      value={profile.course || ''}
+                      value={form?.course || ''}
                       onChange={(e) => handleChange('course', e.target.value)}
-                      required
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input
                       label="University / College"
-                      value={profile.institution || ''}
+                      value={form?.institution || ''}
                       onChange={(e) => handleChange('institution', e.target.value)}
-                      required
                     />
                     <Input
-                      label="Roll Number / Enrollment No"
-                      value={profile.rollNumber || ''}
-                      onChange={(e) => handleChange('rollNumber', e.target.value)}
-                      required
+                      label="Academic Year"
+                      value={form?.academicYear || ''}
+                      onChange={(e) => handleChange('academicYear', e.target.value)}
+                      helperText="e.g. 2025-26"
                     />
                   </div>
 
@@ -260,25 +251,24 @@ const ProfilePage = () => {
                     <Input
                       label="Class 10th Percentage"
                       type="number"
-                      value={profile.tenthPercentage || ''}
-                      onChange={(e) => handleChange('tenthPercentage', Number(e.target.value))}
-                      helperText="Minimum 50% for standard schemes"
-                      required
+                      step="0.1"
+                      value={num(form?.tenthPercentage)}
+                      onChange={(e) => handleChange('tenthPercentage', e.target.value === '' ? null : Number(e.target.value))}
                     />
                     <Input
                       label="Class 12th Percentage"
                       type="number"
-                      value={profile.twelfthPercentage || ''}
-                      onChange={(e) => handleChange('twelfthPercentage', Number(e.target.value))}
-                      required
+                      step="0.1"
+                      value={num(form?.twelfthPercentage)}
+                      onChange={(e) => handleChange('twelfthPercentage', e.target.value === '' ? null : Number(e.target.value))}
                     />
                     <Input
                       label="Graduation Score (%)"
                       type="number"
-                      value={profile.graduationPercentage || ''}
-                      onChange={(e) => handleChange('graduationPercentage', Number(e.target.value))}
+                      step="0.1"
+                      value={num(form?.graduationPercentage)}
+                      onChange={(e) => handleChange('graduationPercentage', e.target.value === '' ? null : Number(e.target.value))}
                       helperText="Used for Post-Matric & PG"
-                      required
                     />
                   </div>
 
@@ -286,14 +276,9 @@ const ProfilePage = () => {
                     <Input
                       label="Current CGPA"
                       type="number"
-                      step="0.1"
-                      value={profile.currentCgpa || ''}
-                      onChange={(e) => handleChange('currentCgpa', Number(e.target.value))}
-                    />
-                    <Input
-                      label="Current Year / Semester"
-                      value={profile.currentYear || ''}
-                      onChange={(e) => handleChange('currentYear', e.target.value)}
+                      step="0.01"
+                      value={num(form?.currentCgpa)}
+                      onChange={(e) => handleChange('currentCgpa', e.target.value === '' ? null : Number(e.target.value))}
                     />
                   </div>
                 </div>
@@ -306,105 +291,120 @@ const ProfilePage = () => {
                     <Input
                       label="Annual Family Income (₹)"
                       type="number"
-                      value={profile.annualIncome || ''}
-                      onChange={(e) => handleChange('annualIncome', Number(e.target.value))}
+                      value={num(form?.annualIncome)}
+                      onChange={(e) => handleChange('annualIncome', e.target.value === '' ? null : Number(e.target.value))}
                       helperText="Gross annual household income from all sources"
-                      required
                     />
                     <Input
-                      label="Income Certificate Number"
-                      value={profile.incomeCertificateNumber || ''}
-                      onChange={(e) => handleChange('incomeCertificateNumber', e.target.value)}
-                      helperText="Issued by Tehsildar / District Magistrate"
-                      required
+                      label="Income Source"
+                      value={form?.incomeSource || ''}
+                      onChange={(e) => handleChange('incomeSource', e.target.value)}
+                      helperText="e.g. Agriculture, Salary, Business"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input
-                      label="Certificate Issue Date"
-                      type="date"
-                      value={profile.incomeCertificateIssueDate || ''}
-                      onChange={(e) => handleChange('incomeCertificateIssueDate', e.target.value)}
-                      required
+                      label="Account Holder Name"
+                      value={form?.accountHolderName || ''}
+                      onChange={(e) => handleChange('accountHolderName', e.target.value)}
                     />
                     <Input
-                      label="Father's / Guardian's Occupation"
-                      value={profile.fatherOccupation || ''}
-                      onChange={(e) => handleChange('fatherOccupation', e.target.value)}
+                      label="Bank Name"
+                      value={form?.bankName || ''}
+                      onChange={(e) => handleChange('bankName', e.target.value)}
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                    <Input
-                      label="Bank Name (Aadhaar Seeded)"
-                      value={profile.bankName || ''}
-                      onChange={(e) => handleChange('bankName', e.target.value)}
-                      required
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input
                       label="Account Number"
-                      value={profile.accountNumber || ''}
+                      value={form?.accountNumber || ''}
                       onChange={(e) => handleChange('accountNumber', e.target.value)}
-                      required
                     />
                     <Input
                       label="IFSC Code"
-                      value={profile.ifscCode || ''}
+                      value={form?.ifscCode || ''}
                       onChange={(e) => handleChange('ifscCode', e.target.value)}
-                      required
                     />
                   </div>
                 </div>
               )}
 
-              {/* Tab 3: Category & Demographic Information */}
+              {/* Tab 3: Personal & Demographic */}
               {activeTab === 'demographic' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Select
-                      label="Gender"
-                      value={profile.gender || 'Male'}
-                      onChange={(e) => handleChange('gender', e.target.value)}
-                      options={['Male', 'Female', 'Other']}
-                      required
-                    />
                     <Input
                       label="Date of Birth"
                       type="date"
-                      value={profile.dob || ''}
+                      value={form?.dob || ''}
                       onChange={(e) => handleChange('dob', e.target.value)}
-                      required
+                    />
+                    <Select
+                      label="Gender"
+                      value={form?.gender || ''}
+                      onChange={(e) => handleChange('gender', e.target.value)}
+                      options={[{ value: '', label: 'Select gender' }, ...GENDER_OPTIONS]}
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Select
                       label="Reservation Category"
-                      value={profile.category || 'OBC'}
+                      value={form?.category || ''}
                       onChange={(e) => handleChange('category', e.target.value)}
-                      options={['General', 'OBC', 'SC', 'ST', 'EWS', 'Minorities']}
-                      required
+                      options={[{ value: '', label: 'Select category' }, ...CATEGORY_OPTIONS]}
                     />
                     <Input
-                      label="Sub-Caste / Community"
-                      value={profile.subCaste || ''}
-                      onChange={(e) => handleChange('subCaste', e.target.value)}
+                      label="Resident State"
+                      value={form?.state || ''}
+                      onChange={(e) => handleChange('state', e.target.value)}
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input
-                      label="Resident State / Domicile"
-                      value={profile.state || ''}
-                      onChange={(e) => handleChange('state', e.target.value)}
-                      required
+                      label="Domicile State"
+                      value={form?.domicile || ''}
+                      onChange={(e) => handleChange('domicile', e.target.value)}
+                      helperText="Leave blank to use resident state"
                     />
                     <Input
-                      label="Aadhaar Card Number"
-                      value={profile.aadhaarNumber || ''}
-                      onChange={(e) => handleChange('aadhaarNumber', e.target.value)}
-                      required
+                      label="Parent / Guardian Mobile"
+                      value={form?.parentMobile || ''}
+                      onChange={(e) => handleChange('parentMobile', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Father's Name"
+                      value={form?.fatherName || ''}
+                      onChange={(e) => handleChange('fatherName', e.target.value)}
+                    />
+                    <Input
+                      label="Mother's Name"
+                      value={form?.motherName || ''}
+                      onChange={(e) => handleChange('motherName', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <Input
+                      label="Address"
+                      value={form?.address || ''}
+                      onChange={(e) => handleChange('address', e.target.value)}
+                    />
+                    <Input
+                      label="City"
+                      value={form?.city || ''}
+                      onChange={(e) => handleChange('city', e.target.value)}
+                    />
+                    <Input
+                      label="Pincode"
+                      value={form?.pincode || ''}
+                      onChange={(e) => handleChange('pincode', e.target.value)}
                     />
                   </div>
 
@@ -412,7 +412,7 @@ const ProfilePage = () => {
                     <input
                       type="checkbox"
                       id="hasDisability"
-                      checked={profile.hasDisability || false}
+                      checked={Boolean(form?.hasDisability)}
                       onChange={(e) => handleChange('hasDisability', e.target.checked)}
                       style={{ accentColor: 'var(--color-primary)' }}
                     />
@@ -423,7 +423,7 @@ const ProfilePage = () => {
                 </div>
               )}
 
-              {/* Tab 4: Documents List */}
+              {/* Tab 4: Documents */}
               {activeTab === 'documents' && (
                 <div className="space-y-6">
                   <div>
@@ -431,7 +431,7 @@ const ProfilePage = () => {
                       Uploaded Verification Documents
                     </h4>
                     <p className="text-body-sm text-secondary mb-4">
-                      These documents are automatically verified and passed to the UiPath automation worker for portal form filling.
+                      Documents you upload here support eligibility verification for scholarship applications.
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
@@ -447,6 +447,9 @@ const ProfilePage = () => {
                           }}
                         />
                       ))}
+                      {documents.length === 0 && (
+                        <p className="text-body-sm text-muted">No documents uploaded yet.</p>
+                      )}
                     </div>
                   </div>
 
@@ -458,7 +461,7 @@ const ProfilePage = () => {
                 </div>
               )}
 
-              {/* Sticky / Dedicated Footer Save Button (§35.4) */}
+              {/* Footer Save Button */}
               <div
                 className="flex items-center justify-end gap-3 pt-6 mt-6"
                 style={{ borderTop: '1px solid var(--color-border)' }}
@@ -467,7 +470,7 @@ const ProfilePage = () => {
                   type="button"
                   variant="outline"
                   size="medium"
-                  onClick={() => studentProfileService.getProfile().then(setProfile)}
+                  onClick={() => refresh()}
                   icon={RotateCcw}
                 >
                   Discard Changes

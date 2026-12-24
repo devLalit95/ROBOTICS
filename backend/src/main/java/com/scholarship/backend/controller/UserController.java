@@ -50,7 +50,13 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Map<String, String>> deactivateUser(@PathVariable Long id) {
+    public ResponseEntity<Map<String, String>> deactivateUser(@PathVariable Long id,
+                                                            @AuthenticationPrincipal UserDetails admin) {
+        Long adminId = userRepository.findByEmail(admin.getUsername())
+                .map(User::getId).orElse(null);
+        if (adminId != null && adminId.equals(id)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "You cannot deactivate your own account."));
+        }
         userService.deactivateUser(id);
         return ResponseEntity.ok(Map.of("message", "User deactivated successfully"));
     }

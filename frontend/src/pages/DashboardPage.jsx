@@ -15,7 +15,8 @@ import { StatCard } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import RecommendationList from '../components/catalog/RecommendationList';
 import { catalogRequest } from '../services/catalogApi';
-import studentProfileService from '../services/studentProfileService';
+import { useProfile } from '../context/ProfileContext';
+import { formatDate } from '../components/scholarships/labels';
 
 /**
  * Student Dashboard conforming to design.md §35.3
@@ -23,21 +24,27 @@ import studentProfileService from '../services/studentProfileService';
 const DashboardPage = () => {
   const navigate = useNavigate();
 
-  const [profile, setProfile] = useState(null);
+  const { completionPercentage, version: profileVersion } = useProfile();
+  const [deadlines, setDeadlines] = useState([]);
   const [recommendations, setRecommendations] = useState(null);
   const [recommendationError, setRecommendationError] = useState('');
   const [applicationCount, setApplicationCount] = useState(null);
   const [savedCount, setSavedCount] = useState(null);
 
   useEffect(() => {
-    const loadDashboardData = async () => {
-      try {
-        setProfile(await studentProfileService.getProfile());
-      } catch (err) {
-        console.error('Failed to load dashboard data:', err);
-      }
-    };
-    loadDashboardData();
+    const controller = new AbortController();
+    const { signal } = controller;
+    catalogRequest('/scholarships?size=50', { signal })
+      .then((data) => {
+        const open = (data.items ?? [])
+          .filter((item) => item.availability === 'OPEN' && item.deadline)
+          .sort((a, b) => a.deadline.localeCompare(b.deadline))
+          .slice(0, 4)
+          .map((item) => ({ ...item, daysLeft: Math.ceil((new Date(item.deadline) - Date.now()) / 86400000) }));
+        setDeadlines(open);
+      })
+      .catch(() => setDeadlines([]));
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -55,14 +62,14 @@ const DashboardPage = () => {
       .then((response) => setApplicationCount(response.totalElements))
       .catch(() => {});
     return () => controller.abort();
-  }, []);
+  }, [profileVersion]);
 
-  const completionPercentage = profile?.completionPercentage || 85;
+  const completion = completionPercentage ?? 0;
 
   return (
     <AppShell title="Student Dashboard">
       {/* 1. Profile Completion Banner (§35.3 & SRS §25) */}
-      {completionPercentage < 100 && (
+      {completionPercentage !== null && completion < 100 && (
         <div
           className="card mb-6"
           style={{
@@ -88,14 +95,14 @@ const DashboardPage = () => {
                   boxShadow: 'var(--shadow-sm)',
                 }}
               >
-                {completionPercentage}%
+                {completion}%
               </div>
               <div>
                 <h4 className="text-body font-semibold text-primary">
                   Complete your profile to unlock all eligible scholarships
                 </h4>
                 <p className="text-body-sm text-secondary">
-                  Your academic marks and income certifications are currently {completionPercentage}% complete.
+                  Your profile is currently {completion}% complete.
                 </p>
               </div>
             </div>
@@ -124,8 +131,8 @@ const DashboardPage = () => {
         />
         <StatCard
           label="Upcoming Deadlines"
-          value="4 Schemes"
-          subtext="Closing in next 45 days"
+          value={deadlines.length > 0 ? deadlines.length : "—"}
+          subtext="Open schemes, soonest first"
           icon={Clock}
           onClick={() => navigate('/scholarships?sort=deadline-asc')}
         />
@@ -274,36 +281,38 @@ const DashboardPage = () => {
             </div>
 
             <div className="space-y-4">
-              {[
-                { name: 'AICTE Pragati for Girls', date: 'Oct 15, 2026', days: '21 days left', urgent: true },
-                { name: 'UP Post-Matric SC/ST/OBC', date: 'Oct 31, 2026', days: '37 days left', urgent: false },
-                { name: 'Central Sector Scheme', date: 'Nov 15, 2026', days: '52 days left', urgent: false },
-                { name: 'Merit-cum-Means Scheme', date: 'Nov 30, 2026', days: '67 days left', urgent: false },
-              ].map((dl, idx) => (
-                <div key={idx} className="flex items-start justify-between gap-3 pb-3" style={{ borderBottom: idx < 3 ? '1px solid var(--color-border)' : 'none' }}>
-                  <div>
-                    <h5 className="text-body-sm font-semibold text-primary">
-                      {dl.name}
-                    </h5>
-                    <div className="flex items-center gap-1.5 text-caption text-muted mt-0.5">
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span>{dl.date}</span>
+              {deadlines.length === 0 && (
+                <p className="text-body-sm text-muted">No open deadlines found.</p>
+              )}
+              {deadlines.map((item, idx) => {
+                const daysLeft = item.daysLeft;
+                const urgent = daysLeft <= 30;
+                return (
+                  <div key={item.id} className="flex items-start justify-between gap-3 pb-3" style={{ borderBottom: idx < deadlines.length - 1 ? '1px solid var(--color-border)' : 'none' }}>
+                    <div>
+                      <h5 className="text-body-sm font-semibold text-primary">
+                        {item.title}
+                      </h5>
+                      <div className="flex items-center gap-1.5 text-caption text-muted mt-0.5">
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>{formatDate(item.deadline)}</span>
+                      </div>
                     </div>
+                    <span
+                      className="text-caption font-semibold"
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 'var(--radius-pill)',
+                        backgroundColor: urgent ? 'var(--color-warning-tint)' : 'var(--color-surface-sunken)',
+                        color: urgent ? 'var(--color-warning)' : 'var(--color-text-secondary)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {daysLeft > 0 ? `${daysLeft} days left` : 'Closing soon'}
+                    </span>
                   </div>
-                  <span
-                    className="text-caption font-semibold"
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-pill)',
-                      backgroundColor: dl.urgent ? 'var(--color-warning-tint)' : 'var(--color-surface-sunken)',
-                      color: dl.urgent ? 'var(--color-warning)' : 'var(--color-text-secondary)',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {dl.days}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <Button

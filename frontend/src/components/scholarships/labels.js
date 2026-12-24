@@ -38,6 +38,11 @@ export const categoryLabel = (code) => CATEGORY_LABELS[code] ?? describeCode(cod
 export const levelLabel = (code) => LEVEL_LABELS[code] ?? describeCode(code);
 export const providerTypeLabel = (code) => PROVIDER_TYPE_LABELS[code] ?? describeCode(code);
 
+export function money(value) {
+  if (value === null || value === undefined || value === '' || Number.isNaN(Number(value))) return '—';
+  return `₹${Number(value).toLocaleString('en-IN')}`;
+}
+
 export function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);

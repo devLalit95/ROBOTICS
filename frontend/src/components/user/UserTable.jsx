@@ -1,7 +1,6 @@
-import React from 'react';
-import { Shield, CheckCircle, XCircle, MoreVertical, Edit, Trash2 } from 'lucide-react';
+import { Shield, CheckCircle, XCircle, Edit, Trash2 } from 'lucide-react';
 
-const UserTable = ({ users, isLoading, onEdit, onDelete, onToggleStatus }) => {
+const UserTable = ({ users, isLoading, onEdit, onDelete, onToggleStatus, onSelect, selectedUser }) => {
   if (isLoading) {
     return (
       <div className="card">
@@ -70,7 +69,13 @@ const UserTable = ({ users, isLoading, onEdit, onDelete, onToggleStatus }) => {
           </thead>
           <tbody>
             {users.map((user) => (
-              <tr key={user.id} className="border-b border-border hover:bg-surface-sunken transition-colors">
+              <tr
+                key={user.id}
+                onClick={() => onSelect?.(user)}
+                className={`border-b border-border transition-colors ${
+                  selectedUser?.id === user.id ? 'bg-primary-tint' : 'hover:bg-surface-sunken'
+                } ${onSelect ? 'cursor-pointer' : ''}`}
+              >
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-primary-tint flex items-center justify-center">

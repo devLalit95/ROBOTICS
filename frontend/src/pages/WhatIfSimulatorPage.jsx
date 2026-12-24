@@ -1,22 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   SlidersHorizontal,
   RotateCcw,
-  Sparkles,
   Play,
-  ArrowRight,
-  TrendingUp,
-  AlertCircle,
-  CheckCircle2
 } from 'lucide-react';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
-import EligibilityCard from '../components/eligibility/EligibilityCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import { useToast } from '../context/ToastContext';
+import { useProfile } from '../context/ProfileContext';
 import scholarshipService from '../services/scholarshipService';
-import studentProfileService from '../services/studentProfileService';
+import { categoryLabel, money } from '../components/scholarships/labels';
 
 /**
  * WhatIfSimulatorPage conforming to design.md §18 and §35.10
@@ -25,52 +20,53 @@ import studentProfileService from '../services/studentProfileService';
  */
 const WhatIfSimulatorPage = () => {
   const { addToast } = useToast();
+  const { view, hasProfile, loading: profileLoading } = useProfile();
 
   const [originalProfile, setOriginalProfile] = useState(null);
   const [scholarships, setScholarships] = useState([]);
-  const [simulatedValues, setSimulatedValues] = useState({
-    annualIncome: 180000,
-    category: 'OBC',
-    graduationPercentage: 74.8,
-    state: 'Uttar Pradesh',
-    gender: 'Male',
-  });
+  const [simulatedValues, setSimulatedValues] = useState(null);
   const [changedFields, setChangedFields] = useState({});
   const [simulationResults, setSimulationResults] = useState([]);
-  const [hasRun, setHasRun] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const initializedRef = useRef(false);
+
+  // Neutral starting points used only when the student has no saved profile.
+  const fallbackBaseline = useMemo(() => ({
+    annualIncome: 200000,
+    category: 'General',
+    graduationPercentage: 60,
+    state: '',
+    gender: '',
+  }), []);
+
+  const baseline = useMemo(() => {
+    if (!view) return fallbackBaseline;
+    const finite = (value, fallback) =>
+      value === null || value === undefined || Number.isNaN(Number(value)) ? fallback : Number(value);
+    return {
+      annualIncome: finite(view.annualIncome, fallbackBaseline.annualIncome),
+      category: view.category ? categoryLabel(view.category) : fallbackBaseline.category,
+      graduationPercentage: finite(view.graduationPercentage, fallbackBaseline.graduationPercentage),
+      state: view.domicile || view.state || fallbackBaseline.state,
+      gender: view.gender || fallbackBaseline.gender,
+    };
+  }, [view, fallbackBaseline]);
 
   useEffect(() => {
-    const load = async () => {
-      setIsLoading(true);
-      try {
-        const [prof, schs] = await Promise.all([
-          studentProfileService.getProfile(),
-          scholarshipService.getAllScholarships(),
-        ]);
-        setOriginalProfile(prof);
-        setScholarships(schs);
-
-        const initVals = {
-          annualIncome: prof.annualIncome || 180000,
-          category: prof.category || 'OBC',
-          graduationPercentage: prof.graduationPercentage || 74.8,
-          state: prof.state || 'Uttar Pradesh',
-          gender: prof.gender || 'Male',
-        };
-        setSimulatedValues(initVals);
-
-        // Run initial simulation
-        const results = schs.map((sch) => scholarshipService.evaluateEligibility(initVals, sch));
-        setSimulationResults(results);
-      } catch (e) {
-        console.error('Error loading simulation:', e);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    load();
+    scholarshipService.getAllScholarships()
+      .then(setScholarships)
+      .catch(() => setScholarships([]));
   }, []);
+
+  // Initialize the simulation once the shared profile has loaded.
+  useEffect(() => {
+    if (initializedRef.current || profileLoading) return;
+    initializedRef.current = true;
+    setOriginalProfile(baseline);
+    setSimulatedValues(baseline);
+    setSimulationResults(scholarships.map((sch) => scholarshipService.evaluateEligibility(baseline, sch)));
+    setIsLoading(false);
+  }, [baseline, profileLoading, scholarships]);
 
   const handleFieldChange = (field, value) => {
     setSimulatedValues((prev) => ({ ...prev, [field]: value }));
@@ -78,7 +74,6 @@ const WhatIfSimulatorPage = () => {
     // Highlight-on-change rule (§18): marks changed fields
     const isDifferent = originalProfile && originalProfile[field] !== value;
     setChangedFields((prev) => ({ ...prev, [field]: isDifferent }));
-    setHasRun(false); // marks results as pending re-run
   };
 
   const handleRunSimulation = () => {
@@ -86,7 +81,6 @@ const WhatIfSimulatorPage = () => {
       scholarshipService.evaluateEligibility(simulatedValues, sch)
     );
     setSimulationResults(results);
-    setHasRun(true);
     addToast({
       type: 'ai',
       title: 'Simulation Re-evaluated',
@@ -96,20 +90,12 @@ const WhatIfSimulatorPage = () => {
 
   const handleResetToProfile = () => {
     if (!originalProfile) return;
-    const resetVals = {
-      annualIncome: originalProfile.annualIncome || 180000,
-      category: originalProfile.category || 'OBC',
-      graduationPercentage: originalProfile.graduationPercentage || 74.8,
-      state: originalProfile.state || 'Uttar Pradesh',
-      gender: originalProfile.gender || 'Male',
-    };
-    setSimulatedValues(resetVals);
+    setSimulatedValues(originalProfile);
     setChangedFields({});
     const results = scholarships.map((sch) =>
-      scholarshipService.evaluateEligibility(resetVals, sch)
+      scholarshipService.evaluateEligibility(originalProfile, sch)
     );
     setSimulationResults(results);
-    setHasRun(true);
     addToast({
       type: 'info',
       title: 'Values Reset',
@@ -119,6 +105,17 @@ const WhatIfSimulatorPage = () => {
 
   const hasAnyChange = Object.values(changedFields).some(Boolean);
   const eligibleCount = simulationResults.filter((r) => r.isEligible).length;
+
+  if (isLoading || !simulatedValues) {
+    return (
+      <AppShell title="What-If Eligibility Simulator">
+        <div className="card text-center p-8">
+          <div className="spinner spinner-primary mb-3" />
+          <p className="text-body text-secondary">Loading your profile baseline…</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell title="What-If Eligibility Simulator">
@@ -181,7 +178,7 @@ const WhatIfSimulatorPage = () => {
                     Annual Family Income
                   </label>
                   <span className="text-body-sm font-bold text-brand">
-                    ₹{Number(simulatedValues.annualIncome).toLocaleString('en-IN')}
+                    {money(simulatedValues?.annualIncome)}
                   </span>
                 </div>
                 <input
@@ -290,7 +287,8 @@ const WhatIfSimulatorPage = () => {
                   Simulated Eligibility Outcomes
                 </h3>
                 <p className="text-body-sm text-secondary">
-                  Based on simulated values: ₹{Number(simulatedValues.annualIncome).toLocaleString('en-IN')}, {simulatedValues.category}, {simulatedValues.graduationPercentage}%
+                  Based on simulated values: {money(simulatedValues?.annualIncome)}, {simulatedValues?.category}, {simulatedValues?.graduationPercentage}%
+                  {!hasProfile && ' (neutral baseline — no saved profile)'}
                 </p>
               </div>
 
