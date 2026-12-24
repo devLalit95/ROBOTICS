@@ -81,6 +81,7 @@ export default function AIAssistantPage() {
   const [selectedAnswerSources, setSelectedAnswerSources] = useState([]);
   const [chatHistory, setChatHistory] = useState([INITIAL_MESSAGE]);
   const messagesEndRef = useRef(null);
+  const autoSentRef = useRef(false);
 
   useEffect(() => {
     aiService
@@ -88,6 +89,14 @@ export default function AIAssistantPage() {
       .then((page) => setScholarships(page.items || []))
       .catch(() => {});
   }, []);
+
+  // Auto-send a prompt arriving via ?q= (e.g. Dashboard quick-action chips)
+  useEffect(() => {
+    if (autoSentRef.current || !initialPrompt.trim() || isGenerating) return;
+    autoSentRef.current = true;
+    handleSend(initialPrompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt, scholarships.length]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
