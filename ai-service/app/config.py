@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,10 +17,15 @@ class Settings(BaseSettings):
     max_extracted_chars: int = 250_000
     retrieval_top_k: int = 5
     retrieval_min_score: float = 0.25
+    llm_provider: Literal["openai-compatible", "ollama"] = "openai-compatible"
     llm_api_url: str | None = None
     llm_api_key: str | None = None
-    llm_model: str = "gpt-4o-mini"
+    llm_model: str | None = None
     llm_timeout_seconds: float = 20.0
+
+    @property
+    def generation_enabled(self) -> bool:
+        return self.llm_provider == "ollama" or bool(self.llm_api_url and self.llm_api_key)
 
 
 @lru_cache

@@ -1,4 +1,7 @@
+import json
 import uuid
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings
@@ -178,8 +181,46 @@ def test_retrieve_grounded_answer_and_invalid_citation_fallback():
         settings=cfg,
         embedder=embedder,
         store=store,
-        llm_caller=lambda q, c, s: ("Fabricated.", [str(uuid.uuid4())]),
+        llm_caller=lambda q, c, s: ("Fabricated.", [chunk_id, str(uuid.uuid4())]),
     )
     assert res_bad_cite.mode == "EXCERPTS_ONLY"
     assert res_bad_cite.answer is None
     assert res_bad_cite.warning is not None
+
+
+@pytest.mark.parametrize(("source", "mode"), [("1", "GROUNDED_ANSWER"), ("7", "EXCERPTS_ONLY")])
+def test_ollama_maps_model_source_numbers_back_to_chunk_ids(monkeypatch, source, mode):
+    version_id, doc_id, chunk_id = (str(uuid.uuid4()) for _ in range(3))
+    store = FakeSearchStore([SearchHit(
+        point_id=chunk_id,
+        score=0.95,
+        payload={"versionId": version_id, "documentId": doc_id, "page": 2, "text": "Renewal requires 85 percent attendance."},
+    )])
+    calls = []
+
+    def ollama_response(request):
+        calls.append(request)
+        body = json.loads(request.content)
+        assert request.url == "http://127.0.0.1:11434/api/chat"
+        assert "Authorization" not in request.headers
+        assert body["format"]["properties"]["citedSources"]["items"]["enum"] == ["1"]
+        assert "Source 1 (page 2)" in body["messages"][1]["content"]
+        return httpx.Response(200, json={"message": {"content": json.dumps({
+            "answer": "85 percent attendance.",
+            "citedSources": [source],
+        })}})
+
+    client = httpx.Client(transport=httpx.MockTransport(ollama_response))
+    monkeypatch.setattr("app.retrieval.httpx.Client", lambda **kwargs: client)
+    result = retrieve_guideline_evidence(
+        question="What attendance is required?",
+        version_id=version_id,
+        document_ids=[doc_id],
+        top_k=5,
+        settings=Settings(llm_provider="ollama"),
+        embedder=FakeEmbedder(),
+        store=store,
+    )
+    assert len(calls) == 1
+    assert result.mode == mode
+    assert result.citedChunkIds == [chunk_id]

@@ -230,12 +230,16 @@ public class AssistantQueryService {
                         result.warning());
             }
 
-            if ("GROUNDED_ANSWER".equals(result.mode()) && result.answer() != null && !result.answer().isBlank()) {
+            var citedIds = result.citedChunkIds() == null ? List.<String>of()
+                    : result.citedChunkIds().stream().distinct().toList();
+            var cited = citations.stream().filter(citation -> citedIds.contains(citation.chunkId())).toList();
+            if ("GROUNDED_ANSWER".equals(result.mode()) && result.answer() != null && !result.answer().isBlank()
+                    && !cited.isEmpty() && cited.size() == citedIds.size()) {
                 return new AssistantResponse(
                         Intent.GUIDELINE_QA,
                         Mode.GROUNDED_ANSWER,
                         result.answer(),
-                        citations,
+                        cited,
                         List.of(),
                         null,
                         result.warning());

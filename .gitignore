@@ -3,3 +3,6 @@
 ai-service/.venv/
 **/__pycache__/
 .pytest_cache/
+
+# AI service secrets
+ai-service/.env

@@ -157,19 +157,23 @@ class AssistantIntegrationTest {
         jdbc.update("UPDATE scholarship_document SET index_status = 'INDEXED', chunk_count = 1 WHERE id = ?", docId);
 
         UUID rogueDocId = UUID.randomUUID();
+        String citedChunkId = UUID.randomUUID().toString();
         when(retrievalClient.retrieve(any(), any(), any(), anyInt())).thenReturn(
                 new GuidelineRetrievalClient.RetrieveResponse(
                         "GROUNDED_ANSWER",
                         "The income limit is INR 250,000.",
                         List.of(
                                 new GuidelineRetrievalClient.RetrievedChunk(
-                                        UUID.randomUUID().toString(), docId.toString(), null, 1, 1,
+                                        citedChunkId, docId.toString(), null, 1, 1,
                                         "Income limit is INR 250000.", 0.91),
+                                new GuidelineRetrievalClient.RetrievedChunk(
+                                        UUID.randomUUID().toString(), docId.toString(), null, 2, 2,
+                                        "Uncited excerpt from the approved document.", 0.84),
                                 // Unapproved doc must be stripped by Java allowlist
                                 new GuidelineRetrievalClient.RetrievedChunk(
                                         UUID.randomUUID().toString(), rogueDocId.toString(), 1, null, null,
                                         "Rogue chunk", 0.99)),
-                        List.of(),
+                        List.of(citedChunkId),
                         null));
 
         mvc.perform(post("/api/v1/assistant/query")
