@@ -21,12 +21,14 @@ const UserManagementPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [selectedUser, setSelectedUser] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const selectedUser = users.find((user) => user.id === selectedId);
 
   // Edit modal state
   const [editingUser, setEditingUser] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', mobile: '' });
   const [isSaving, setIsSaving] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(false);
 
   const fetchUsers = useCallback(async () => {
     setIsLoading(true);
@@ -64,6 +66,8 @@ const UserManagementPage = () => {
       return;
     }
     const newStatus = !user.status;
+    if (!newStatus && !window.confirm(`Deactivate ${user.name || user.email}?`)) return;
+    setChangingStatus(true);
     try {
       await userService.updateUserStatus(user.id, newStatus);
       addToast({
@@ -74,23 +78,8 @@ const UserManagementPage = () => {
       await fetchUsers();
     } catch (failure) {
       addToast({ type: 'error', title: 'Update Failed', message: failure.response?.data?.message || 'Could not update user status.' });
-    }
-  };
-
-  // "Delete" is a soft delete (deactivate) — the backend has no hard delete.
-  const handleDeleteUser = async (user) => {
-    if (isSelf(user)) {
-      addToast({ type: 'warning', title: 'Not allowed', message: 'You cannot deactivate your own account.' });
-      return;
-    }
-    if (!window.confirm(`Deactivate ${user.name || user.email}? They will no longer be able to sign in.`)) return;
-    try {
-      await userService.deleteUser(user.id);
-      addToast({ type: 'success', title: 'User Deactivated', message: `${user.name || user.email} can no longer sign in.` });
-      setSelectedUser(null);
-      await fetchUsers();
-    } catch (failure) {
-      addToast({ type: 'error', title: 'Delete Failed', message: failure.response?.data?.message || 'Could not deactivate user.' });
+    } finally {
+      setChangingStatus(false);
     }
   };
 
@@ -100,13 +89,13 @@ const UserManagementPage = () => {
   };
 
   const handleSaveEdit = async (e) => {
-    e?.preventDefault();
-    if (!editingUser) return;
+    e.preventDefault();
+    if (!editingUser || isSaving) return;
     setIsSaving(true);
     try {
       await userService.updateUser(editingUser.id, {
         name: editForm.name.trim(),
-        mobile: editForm.mobile.trim(),
+        ...(editForm.mobile.trim() ? { mobile: editForm.mobile.trim() } : {}),
       });
       addToast({ type: 'success', title: 'User Updated', message: `${editForm.name || editingUser.email} was updated.` });
       setEditingUser(null);
@@ -156,9 +145,9 @@ const UserManagementPage = () => {
             users={filteredUsers}
             isLoading={isLoading}
             onEdit={openEdit}
-            onDelete={handleDeleteUser}
             onToggleStatus={handleToggleStatus}
-            onSelect={setSelectedUser}
+            onSelect={(user) => setSelectedId(user.id)}
+            statusDisabled={(user) => changingStatus || isSelf(user)}
             selectedUser={selectedUser}
           />
         </div>
@@ -187,26 +176,26 @@ const UserManagementPage = () => {
       {/* Edit user modal — name & mobile are the only admin-editable fields */}
       <Modal
         isOpen={Boolean(editingUser)}
-        onClose={() => setEditingUser(null)}
+        onClose={() => { if (!isSaving) setEditingUser(null); }}
         title="Edit User"
         subtitle={editingUser?.email}
         size="small"
         footer={
           <>
-            <Button variant="outline" onClick={() => setEditingUser(null)}>Cancel</Button>
-            <Button variant="primary" loading={isSaving} onClick={handleSaveEdit}>Save Changes</Button>
+            <Button variant="outline" disabled={isSaving} onClick={() => setEditingUser(null)}>Cancel</Button>
+            <Button variant="primary" loading={isSaving} type="submit" form="edit-user-form">Save Changes</Button>
           </>
         }
       >
-        <form onSubmit={handleSaveEdit} className="space-y-4">
+        <form id="edit-user-form" onSubmit={handleSaveEdit} className="space-y-4">
           <Input
-            label="Full Name"
+            name="edit-user-name" label="Full Name" minLength={2} maxLength={100}
             value={editForm.name}
             onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
             required
           />
           <Input
-            label="Mobile Number"
+            name="edit-user-mobile" label="Mobile Number" type="tel" minLength={10} maxLength={15}
             value={editForm.mobile}
             onChange={(e) => setEditForm((prev) => ({ ...prev, mobile: e.target.value }))}
           />

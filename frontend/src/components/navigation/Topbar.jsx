@@ -55,9 +55,10 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/scholarships?q=${encodeURIComponent(searchQuery.trim())}`);
-    }
+    const term = searchQuery.trim();
+    if (!term) return;
+    const base = role === 'ADMIN' ? '/admin/scholarships' : '/scholarships';
+    navigate(`${base}?q=${encodeURIComponent(term)}`);
   };
 
   return (
@@ -112,7 +113,7 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search scholarships, rules, or questions..."
+            placeholder={role === 'ADMIN' ? 'Search scholarship versions...' : 'Search scholarships, rules, or questions...'}
             style={{
               width: '100%',
               height: '36px',
@@ -260,7 +261,7 @@ const Topbar = ({ title, onOpenMobile, isSidebarCollapsed }) => {
                   <button
                     onClick={() => {
                       setIsUserMenuOpen(false);
-                      navigate('/admin/scholarships');
+                      navigate('/admin/dashboard');
                     }}
                     className="btn btn-ghost"
                     role="menuitem"

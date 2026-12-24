@@ -1,8 +1,6 @@
-import { Navigate, Link } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import Button from '../ui/Button';
-
-const homeForRole = (role) => (role === 'ADMIN' ? '/admin/scholarships' : '/dashboard');
+import { ADMIN_HOME, STUDENT_HOME, homeForRole } from '../../constants/roles';
 
 /**
  * RequireAuth — redirects unauthenticated users to /login.
@@ -16,8 +14,23 @@ export const RequireAuth = ({ children }) => {
 };
 
 /**
- * RequireAdmin — redirects unauthenticated users to /login and
- * non-admin users to an access-denied screen.
+ * RequireStudent — student portal only. Admins are redirected to the
+ * admin dashboard; unauthenticated users to /login.
+ */
+export const RequireStudent = ({ children }) => {
+  const { isAuthenticated, isAdmin } = useAuth();
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  if (isAdmin) {
+    return <Navigate to={ADMIN_HOME} replace />;
+  }
+  return children;
+};
+
+/**
+ * RequireAdmin — admin portal only. Students are redirected to the
+ * student dashboard; unauthenticated users to /login.
  */
 export const RequireAdmin = ({ children }) => {
   const { isAuthenticated, isAdmin } = useAuth();
@@ -25,21 +38,21 @@ export const RequireAdmin = ({ children }) => {
     return <Navigate to="/login" replace />;
   }
   if (!isAdmin) {
-    return (
-      <div className="app-container" style={{ paddingTop: 'var(--space-10, 40px)' }}>
-        <div className="card" style={{ maxWidth: '480px', margin: '0 auto', textAlign: 'center' }}>
-          <h1 className="text-h2 font-semibold text-text-primary mb-2">Access denied</h1>
-          <p className="text-body text-text-secondary mb-4">
-            This area requires administrator privileges.
-          </p>
-          <Link to="/dashboard">
-            <Button variant="primary">Back to dashboard</Button>
-          </Link>
-        </div>
-      </div>
-    );
+    return <Navigate to={STUDENT_HOME} replace />;
   }
   return children;
+};
+
+/**
+ * RequireRoleHome — redirects authenticated users to their role's
+ * dashboard. Used for "/" and role index routes.
+ */
+export const RoleHome = () => {
+  const { isAuthenticated, role } = useAuth();
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Navigate to={homeForRole(role)} replace />;
 };
 
 /**

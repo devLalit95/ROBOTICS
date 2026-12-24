@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
@@ -9,8 +10,10 @@ import { catalogRequest } from '../services/catalogApi';
 const statuses = ['DRAFT', 'PUBLISHED', 'SUPERSEDED', 'ARCHIVED'];
 
 export default function AdminCatalogPage() {
-  const [filters, setFilters] = useState({ q: '', status: '' });
-  const [query, setQuery] = useState({ ...filters, page: 0 });
+  const [searchParams] = useSearchParams();
+  const urlQuery = searchParams.get('q') || '';
+  const [filters, setFilters] = useState({ q: urlQuery, status: '' });
+  const [query, setQuery] = useState({ q: urlQuery, status: '', page: 0 });
   const [catalog, setCatalog] = useState(null);
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState('');
@@ -29,6 +32,15 @@ export default function AdminCatalogPage() {
       .catch(() => {});
     return () => controller.abort();
   }, [active, query]);
+
+  // Keep the catalog in sync when the topbar search navigates with ?q=
+  // (adjust-state-during-render pattern — avoids an extra effect cycle)
+  const [lastUrlQuery, setLastUrlQuery] = useState(urlQuery);
+  if (lastUrlQuery !== urlQuery) {
+    setLastUrlQuery(urlQuery);
+    setFilters((current) => ({ ...current, q: urlQuery }));
+    setQuery((current) => (current.q === urlQuery ? current : { ...current, q: urlQuery, page: 0 }));
+  }
 
   function search(page, criteria) {
     setCatalog(null);

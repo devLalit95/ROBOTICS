@@ -61,6 +61,7 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
     {
       title: 'Administration',
       items: [
+        { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
         { label: 'Scholarship Schemes', path: '/admin/scholarships', icon: Award },
         { label: 'Eligibility Rules', path: '/admin/rules', icon: CheckSquare },
       ],
@@ -102,7 +103,7 @@ const Sidebar = ({ isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile })
         }}
       >
         <NavLink
-          to={role === 'ADMIN' ? '/admin/scholarships' : '/dashboard'}
+          to={role === 'ADMIN' ? '/admin/dashboard' : '/dashboard'}
           style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2, 8px)', textDecoration: 'none' }}
         >
           {/* Geometric mark: book & checkmark motif */}

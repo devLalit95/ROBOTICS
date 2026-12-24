@@ -535,12 +535,7 @@ class CatalogIntegrationTest {
     }
 
     private ResultActions as(User user, MockHttpServletRequestBuilder request) throws Exception {
-        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.generateToken(user)))
-                .andDo(result -> {
-                    if (result.getResolvedException() instanceof jakarta.servlet.ServletException failure) {
-                        failure.printStackTrace();
-                    }
-                });
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.generateToken(user)));
     }
 
     private JsonNode create(ObjectNode draft) throws Exception {

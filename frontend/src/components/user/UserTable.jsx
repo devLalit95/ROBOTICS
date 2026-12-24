@@ -1,6 +1,6 @@
-import { Shield, CheckCircle, XCircle, Edit, Trash2 } from 'lucide-react';
+import { Shield, CheckCircle, XCircle, Edit } from 'lucide-react';
 
-const UserTable = ({ users, isLoading, onEdit, onDelete, onToggleStatus, onSelect, selectedUser }) => {
+const UserTable = ({ users, isLoading, onEdit, onToggleStatus, statusDisabled, onSelect, selectedUser }) => {
   if (isLoading) {
     return (
       <div className="card">
@@ -120,6 +120,7 @@ const UserTable = ({ users, isLoading, onEdit, onDelete, onToggleStatus, onSelec
                   <div className="flex items-center justify-end gap-2">
                     <button
                       onClick={() => onToggleStatus(user)}
+                      disabled={statusDisabled?.(user)}
                       className="p-2 hover:bg-surface-sunken rounded-lg transition-colors"
                       title={user.status ? 'Deactivate user' : 'Activate user'}
                     >
@@ -135,13 +136,6 @@ const UserTable = ({ users, isLoading, onEdit, onDelete, onToggleStatus, onSelec
                       title="Edit user"
                     >
                       <Edit className="w-4 h-4 text-text-secondary" />
-                    </button>
-                    <button
-                      onClick={() => onDelete(user)}
-                      className="p-2 hover:bg-surface-sunken rounded-lg transition-colors"
-                      title="Delete user"
-                    >
-                      <Trash2 className="w-4 h-4 text-error" />
                     </button>
                   </div>
                 </td>

@@ -113,6 +113,12 @@ To use the API directly, send the admin access token as a Bearer token and post 
 - **FR-AI-01–07 (M09).** Students query `POST /api/v1/assistant/query` (up to 1,000 chars) from `/assistant` with a published scholarship context selector and quick actions. `AssistantQueryService` redacts obvious email/phone/ID patterns, rejects non-current versions with `CLARIFICATION`, routes `SEARCH`/`ELIGIBILITY`/`DEADLINES`/`DOCUMENTS`/`BENEFITS` to authoritative Java services, and routes `GUIDELINE_QA` to `ai-service` (`POST /internal/retrieve`) scoped strictly to `INDEXED` documents for that published version, falling back to `EXCERPTS_ONLY` or `INSUFFICIENT_EVIDENCE` when no LLM or evidence is available.
 - **FR-ADM-01, FR-ADM-03, FR-OPS-01–03 (M10).** `AuditService` records catalog mutations, indexing outcomes, and `AUTH_LOGIN_FAILED` events without secrets. `GET /api/v1/health` checks PostgreSQL and `ai-service` reachability, `GET /api/v1/admin/overview` exposes aggregate counts and recent errors/events to `/admin/scholarships`, and `docs/operations.md` + `.env.example` document local startup and backup/restore.
 
+## User management
+
+The admin **User Management** screen is at `/admin/users`. Admins can search and filter accounts, edit names and mobile numbers, and deactivate or reactivate accounts. Account status changes use the existing admin API. The page uses the same configured backend URL as sign-in.
+
+A live Chromium test with Spring Boot and isolated PostgreSQL verified search, edits, deactivation and reactivation. The frontend build, lint for the changed management files, and all 72 backend tests passed.
+
 ## Local verification
 
 From the repository root:

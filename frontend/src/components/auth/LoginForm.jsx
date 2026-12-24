@@ -66,7 +66,7 @@ const LoginForm = () => {
     
     try {
       const response = await login(formData.email, formData.password);
-      navigate(response.user?.role === 'ADMIN' ? '/admin/scholarships' : '/dashboard', { replace: true });
+      navigate(response.user?.role === 'ADMIN' ? '/admin/dashboard' : '/dashboard', { replace: true });
 
     } catch (error) {
       const errorMessage = error.response?.data?.message || error.message || 'Login failed. Please try again.';

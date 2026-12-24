@@ -1,7 +1,5 @@
-import React from 'react';
 import { Search, Filter, X } from 'lucide-react';
 import Input from '../ui/Input';
-import Button from '../ui/Button';
 
 const UserFilters = ({ filters, onFilterChange, onReset }) => {
   const handleSearchChange = (e) => {
@@ -46,15 +44,16 @@ const UserFilters = ({ filters, onFilterChange, onReset }) => {
             placeholder="Search by name or email..."
             value={filters.search || ''}
             onChange={handleSearchChange}
-            leftIcon={<Search className="w-4 h-4 text-text-muted" />}
+            leftIcon={Search}
           />
         </div>
 
         <div>
-          <label className="block text-label font-medium text-text-secondary mb-2">
+          <label htmlFor="user-filter-role" className="block text-label font-medium text-text-secondary mb-2">
             Role
           </label>
           <select
+            id="user-filter-role"
             value={filters.role || ''}
             onChange={handleRoleChange}
             className="w-full h-10 px-3 border border-border rounded-sm bg-surface text-text-primary focus:border-primary focus:outline-none"
@@ -66,10 +65,11 @@ const UserFilters = ({ filters, onFilterChange, onReset }) => {
         </div>
 
         <div>
-          <label className="block text-label font-medium text-text-secondary mb-2">
+          <label htmlFor="user-filter-status" className="block text-label font-medium text-text-secondary mb-2">
             Status
           </label>
           <select
+            id="user-filter-status"
             value={filters.status || ''}
             onChange={handleStatusChange}
             className="w-full h-10 px-3 border border-border rounded-sm bg-surface text-text-primary focus:border-primary focus:outline-none"
