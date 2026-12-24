@@ -66,15 +66,33 @@ class GuidelineIngestionClient {
             return response;
         } catch (RestClientResponseException exception) {
             int code = exception.getStatusCode().value();
-            log.warn("AI ingestion failed for document {} with HTTP {}", documentId, code);
+            log.warn("AI ingestion failed for document {} with HTTP {}: {}", documentId, code,
+                    exception.getResponseBodyAsString());
             if (code >= 400 && code < 500) {
-                throw new IngestionException("AI ingestion rejected the guideline document.");
+                throw new IngestionException(userFriendlyDetail(exception));
             }
             throw new IngestionException("AI ingestion service failed to process the guideline.");
         } catch (ResourceAccessException exception) {
             log.warn("AI ingestion service unreachable for document {}: {}", documentId, exception.getMessage());
             throw new IngestionException("AI ingestion service is unavailable.");
         }
+    }
+
+    /** Extracts the FastAPI `detail` message so admins see the real rejection reason. */
+    private static String userFriendlyDetail(RestClientResponseException exception) {
+        try {
+            var body = exception.getResponseBodyAsString();
+            if (body != null && body.contains("\"detail\"")) {
+                var detail = new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(body).path("detail").asText(null);
+                if (detail != null && !detail.isBlank()) {
+                    return detail.length() > 300 ? detail.substring(0, 300) : detail;
+                }
+            }
+        } catch (Exception ignored) {
+            // fall through to generic message
+        }
+        return "AI ingestion rejected the guideline document.";
     }
 
     void deleteDocument(UUID documentId) {

@@ -44,7 +44,7 @@ class FakeSearchStore:
 
 def make_client(hits: list[SearchHit], settings: Settings | None = None):
     app = create_app()
-    cfg = settings or Settings(ai_service_token="test-token", retrieval_min_score=0.3)
+    cfg = settings or Settings(_env_file=None, ai_service_token="test-token", retrieval_min_score=0.3)
     app.dependency_overrides[get_settings] = lambda: cfg
     app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
     app.dependency_overrides[get_vector_store] = lambda: FakeSearchStore(hits)
@@ -149,6 +149,7 @@ def test_retrieve_grounded_answer_and_invalid_citation_fallback():
         )
     ]
     cfg = Settings(
+        _env_file=None,
         ai_service_token="test-token",
         retrieval_min_score=0.25,
         llm_api_url="https://llm.invalid/v1",
@@ -217,7 +218,7 @@ def test_ollama_maps_model_source_numbers_back_to_chunk_ids(monkeypatch, source,
         version_id=version_id,
         document_ids=[doc_id],
         top_k=5,
-        settings=Settings(llm_provider="ollama"),
+        settings=Settings(_env_file=None, llm_provider="ollama"),
         embedder=FakeEmbedder(),
         store=store,
     )

@@ -44,7 +44,7 @@ def make_client(store: FakeVectorStore | None = None, settings: Settings | None 
     app = create_app()
     fake_store = store or FakeVectorStore()
     fake_embedder = FakeEmbedder()
-    cfg = settings or Settings(ai_service_token="test-token", chunk_tokens=15, chunk_overlap_tokens=3)
+    cfg = settings or Settings(_env_file=None, ai_service_token="test-token", chunk_tokens=15, chunk_overlap_tokens=3)
     app.dependency_overrides[get_settings] = lambda: cfg
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
     app.dependency_overrides[get_vector_store] = lambda: fake_store
@@ -171,8 +171,10 @@ def test_txt_ingestion_preserves_line_spans_and_numbers_and_is_idempotent():
 def test_pdf_ingestion_preserves_page_boundaries_and_delete():
     client, store = make_client()
     pdf_bytes = make_pdf([
-        "Page one: Annual income limit is INR 300000.",
-        "Page two: Renewal requires 60 percent marks.",
+        "Scholarship eligibility: annual family income limit is INR 300000 "
+        "for applicants enrolled in recognized institutions.",
+        "Renewal requires 60 percent marks in the previous year and a "
+        "valid income certificate issued after 2026-04-01.",
     ])
     sha = hashlib.sha256(pdf_bytes).hexdigest()
     doc_id = str(uuid.uuid4())
@@ -191,7 +193,7 @@ def test_pdf_ingestion_preserves_page_boundaries_and_delete():
     )
     assert resp.status_code == 200
     pages = sorted(rec.payload["page"] for rec in store.points.values())
-    assert pages == [1, 2]
+    assert set(pages) == {1, 2}
     assert all(rec.payload["lineStart"] is None for rec in store.points.values())
 
     del_resp = client.delete(
@@ -203,10 +205,37 @@ def test_pdf_ingestion_preserves_page_boundaries_and_delete():
     assert store.points == {}
 
 
+def test_unrelated_document_rejected():
+    client, _ = make_client()
+    payload = b"Meeting notes: lunch order, parking validation and room booking for Friday.\n"
+    sha = hashlib.sha256(payload).hexdigest()
+    resp = client.post(
+        "/internal/ingest",
+        headers={"X-Service-Token": "test-token"},
+        data={
+            "scholarshipId": str(uuid.uuid4()),
+            "versionId": str(uuid.uuid4()),
+            "documentId": str(uuid.uuid4()),
+            "sha256": sha,
+            "mimeType": "text/plain",
+        },
+        files={"file": ("notes.txt", payload, "text/plain")},
+    )
+    assert resp.status_code == 400
+    assert "scholarship guideline" in resp.json()["detail"]
+
+
 def test_upsert_failure_cleans_up_and_raises():
     store = FakeVectorStore(fail_on_upsert=True)
     client, _ = make_client(store=store)
-    payload = b"Simple guideline text."
+    payload = (
+        b"Scholarship guideline: eligibility rules, income limits, required "
+        b"documents, application deadlines and renewal conditions for students "
+        b"applying to this post-matric award scheme at recognized institutions. "
+        b"Applicants must submit the income certificate, caste certificate, "
+        b"domicile certificate, previous year marksheet and a passport size "
+        b"photograph before the deadline.\n"
+    )
     sha = hashlib.sha256(payload).hexdigest()
     try:
         client.post(

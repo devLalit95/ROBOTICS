@@ -110,9 +110,11 @@ class GuidelineIndexingService {
                     "SUCCESS", "Indexed " + result.chunkCount() + " chunks");
         } catch (GuidelineIngestionClient.IngestionException exception) {
             markFailed(documentId, sanitize(exception.getMessage()));
+        } catch (GuidelineHttpException exception) {
+            markFailed(documentId, sanitize(exception.getMessage()));
         } catch (Exception exception) {
             log.warn("Unexpected error indexing guideline {}: {}", documentId, exception.getMessage());
-            markFailed(documentId, "Guideline indexing failed.");
+            markFailed(documentId, "Guideline indexing failed unexpectedly. Please retry or re-attach the file.");
         }
     }
 

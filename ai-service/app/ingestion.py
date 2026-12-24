@@ -184,6 +184,28 @@ def deterministic_point_id(document_id: str, sha256: str, chunk_index: int) -> s
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document_id}:{sha256}:{chunk_index}"))
 
 
+_GUIDELINE_KEYWORDS = re.compile(
+    r"scholarship|fellowship|grant|award|stipend|student|eligib|income|marks|"
+    r"academic|application|apply|apply online|deadline|document|required|"
+    r"benefit|tuition|maintenance|merit|caste|domicile|percentage|course|institution",
+    re.IGNORECASE,
+)
+
+
+def validate_guideline_relevance(chunks: list[TextChunk]) -> None:
+    """Reject uploads whose text does not look like scholarship guideline content."""
+    text = "\n".join(chunk.text for chunk in chunks)
+    hits = len(_GUIDELINE_KEYWORDS.findall(text))
+    words = len(text.split())
+    # Require both topical vocabulary and a minimum density so unrelated
+    # documents (resumes, invoices, random PDFs) are rejected.
+    if words < 30 or hits < 3:
+        raise IngestionValidationError(
+            "This document does not appear to contain scholarship guideline content. "
+            "Upload the official policy/guideline PDF or TXT for this scholarship."
+        )
+
+
 def ingest_document(
     *,
     scholarship_id: str,
@@ -209,6 +231,8 @@ def ingest_document(
         chunks = extract_txt_chunks(file_bytes, settings)
     else:
         raise IngestionValidationError(f"Unsupported mimeType: {mime_type}")
+
+    validate_guideline_relevance(chunks)
 
     store.ensure_collection(embedder.dimension)
     vectors = embedder.embed([chunk.text for chunk in chunks])

@@ -10,7 +10,8 @@ function indexLabel(document) {
   if (document.indexStatus === 'FAILED') {
     return document.indexError ? `Indexing failed: ${document.indexError}` : 'Indexing failed';
   }
-  return 'AI evidence not indexed';
+  if (document.indexStatus === 'PENDING') return 'Pending indexing';
+  return 'Not indexed for AI';
 }
 
 export default function GuidelineFiles({ documents, admin = false, remove, indexDocument, disabled = false }) {
