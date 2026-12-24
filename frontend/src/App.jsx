@@ -6,6 +6,7 @@ import RegisterPage from './pages/RegisterPage';
 import PasswordResetPage from './pages/PasswordResetPage';
 import DashboardPage from './pages/DashboardPage';
 import PublishedCatalogPage from './pages/PublishedCatalogPage';
+import ScholarshipDetailsPage from './pages/ScholarshipDetailsPage';
 import RecommendationsPage from './pages/RecommendationsPage';
 import SavedScholarshipsPage from './pages/SavedScholarshipsPage';
 import ApplicationsPage from './pages/ApplicationsPage';
@@ -35,6 +36,7 @@ function App() {
         {/* Authenticated student pages */}
         <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
         <Route path="/scholarships" element={<RequireAuth><PublishedCatalogPage /></RequireAuth>} />
+        <Route path="/scholarships/:id" element={<RequireAuth><ScholarshipDetailsPage /></RequireAuth>} />
         <Route path="/recommendations" element={<RequireAuth><RecommendationsPage /></RequireAuth>} />
         <Route path="/saved" element={<RequireAuth><SavedScholarshipsPage /></RequireAuth>} />
         <Route path="/applications/:id?" element={<RequireAuth><ApplicationsPage /></RequireAuth>} />

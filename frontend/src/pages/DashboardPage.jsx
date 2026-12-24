@@ -127,7 +127,7 @@ const DashboardPage = () => {
           value="4 Schemes"
           subtext="Closing in next 45 days"
           icon={Clock}
-          onClick={() => navigate('/scholarships?sort=deadline')}
+          onClick={() => navigate('/scholarships?sort=deadline-asc')}
         />
         <StatCard
           label="Saved Scholarships"
@@ -310,7 +310,7 @@ const DashboardPage = () => {
               variant="outline"
               size="small"
               className="w-full mt-4"
-              onClick={() => navigate('/scholarships?sort=deadline')}
+              onClick={() => navigate('/scholarships?sort=deadline-asc')}
             >
               View Deadline Calendar
             </Button>

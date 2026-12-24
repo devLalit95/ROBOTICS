@@ -16,7 +16,7 @@ export default function RecommendationList({ items }) {
       {items.map(({ scholarship, eligibilityStatus, explanation, missingProfileFields }) => (
         <li key={scholarship.id} className="card space-y-2">
           <h3>
-            <Link to={`/scholarships?id=${scholarship.id}`}>{scholarship.title}</Link>
+            <Link to={`/scholarships/${scholarship.id}`}>{scholarship.title}</Link>
           </h3>
           <p>{scholarship.provider} · {scholarship.academicYear}</p>
           {scholarship.provenance === 'DEMO' && <p><strong>Demo policy</strong></p>}

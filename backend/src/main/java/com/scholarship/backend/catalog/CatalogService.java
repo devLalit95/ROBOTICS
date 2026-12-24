@@ -57,7 +57,9 @@ public class CatalogService {
 
     public record Summary(UUID id, UUID versionId, String slug, String title, String provider, String academicYear,
                    CatalogDraft.ProviderType providerType, CatalogDraft.Provenance provenance,
-                   String summary, LocalDate deadline, EligibilityEngine.Availability availability) {}
+                   String summary, LocalDate deadline, EligibilityEngine.Availability availability,
+                   String benefitText, List<String> categories, List<String> educationLevels,
+                   LocalDate startDate) {}
 
     public record Detail(UUID id, UUID versionId, String slug, int revision,
                   EligibilityEngine.Availability availability, CatalogDraft policy, boolean saved,
@@ -87,7 +89,31 @@ public class CatalogService {
         var scholarship = version.getScholarship();
         return new Summary(scholarship.getId(), version.getId(), scholarship.getSlug(), draft.title(),
                 draft.provider(), draft.academicYear(), draft.providerType(), draft.provenance(),
-                draft.summary(), draft.deadline(), availability);
+                draft.summary(), draft.deadline(), availability, draft.benefitText(),
+                ruleValues(draft.rulesJson(), "category"), ruleValues(draft.rulesJson(), "educationLevel"),
+                draft.startDate());
+    }
+
+    private static List<String> ruleValues(JsonNode rules, String field) {
+        java.util.Set<String> values = new java.util.LinkedHashSet<>();
+        collectRuleValues(rules, field, values);
+        return List.copyOf(values);
+    }
+
+    private static void collectRuleValues(JsonNode node, String field, java.util.Set<String> out) {
+        if (node == null || !node.isObject()) return;
+        if (field.equals(node.path("field").asText())) {
+            JsonNode value = node.path("value");
+            if (value.isArray()) {
+                value.forEach(item -> { if (item.isTextual()) out.add(item.asText()); });
+            } else if (value.isTextual()) {
+                out.add(value.asText());
+            }
+        }
+        JsonNode conditions = node.path("conditions");
+        if (conditions.isArray()) {
+            conditions.forEach(child -> collectRuleValues(child, field, out));
+        }
     }
 
     public Detail current(UUID scholarshipId, String email) {

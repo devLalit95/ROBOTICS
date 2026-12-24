@@ -1,242 +1,192 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import GuidelineCitation from '../components/catalog/GuidelineCitation';
-import GuidelineFiles from '../components/catalog/GuidelineFiles';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import AppShell from '../layouts/AppShell';
 import Button from '../components/ui/Button';
-import Input from '../components/ui/Input';
+import ScholarshipCard from '../components/scholarships/ScholarshipCard';
+import ScholarshipFilters from '../components/scholarships/ScholarshipFilters';
 import { catalogRequest } from '../services/catalogApi';
 
-const describeCode = (code) => code?.toLowerCase().replaceAll('_', ' ');
+const SCROLL_KEY = 'catalog-scroll-y';
+const EMPTY_FILTERS = { availability: '', category: '', level: '', providerType: '', sort: 'relevance' };
 
-function Condition({ result, documents }) {
-  return (
-    <li>
-      <strong>{result.label || result.operator}</strong> · {describeCode(result.outcome)}
-      {result.explanation && <p>{result.explanation}</p>}
-      {result.actual !== null && result.actual !== undefined && <p>Profile value: {String(result.actual)}</p>}
-      <GuidelineCitation source={result.source} documents={documents} />
-      {result.children.length > 0 && (
-        <ul>{result.children.map((child) => <Condition key={child.id} result={child} documents={documents} />)}</ul>
-      )}
-    </li>
-  );
+function applyFilters(items, filters) {
+  let result = items;
+  if (filters.availability) result = result.filter((item) => item.availability === filters.availability);
+  if (filters.category) result = result.filter((item) => (item.categories ?? []).includes(filters.category));
+  if (filters.level) result = result.filter((item) => (item.educationLevels ?? []).includes(filters.level));
+  if (filters.providerType) result = result.filter((item) => item.providerType === filters.providerType);
+  if (filters.sort === 'deadline-asc') {
+    result = [...result].sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'));
+  } else if (filters.sort === 'deadline-desc') {
+    result = [...result].sort((a, b) => (b.deadline ?? '').localeCompare(a.deadline ?? ''));
+  } else if (filters.sort === 'title') {
+    result = [...result].sort((a, b) => a.title.localeCompare(b.title));
+  }
+  return result;
 }
 
-function ScholarshipPolicy({ detail, check, clearEvaluation, isEvaluating, evaluation, error }) {
-  const navigate = useNavigate();
-  const [applicationType, setApplicationType] = useState('');
-  const [saved, setSaved] = useState(detail.saved);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [creatingDraft, setCreatingDraft] = useState(false);
-  const [applicationError, setApplicationError] = useState('');
-  const { policy } = detail;
-
-  async function startDraft() {
-    setCreatingDraft(true);
-    setApplicationError('');
-    try {
-      const draft = await catalogRequest('/applications', {
-        method: 'POST',
-        body: { versionId: detail.versionId, applicationType },
-      });
-      navigate(`/applications/${draft.id}`);
-    } catch (failure) {
-      setApplicationError(failure.message);
-    } finally {
-      setCreatingDraft(false);
-    }
-  }
-
-  async function toggleSaved() {
-    setSaving(true);
-    setSaveError('');
-    try {
-      await catalogRequest(`/saved/${detail.id}`, { method: saved ? 'DELETE' : 'PUT' });
-      setSaved(!saved);
-    } catch (failure) {
-      setSaveError(failure.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <section className="card space-y-4" aria-label="Scholarship details">
-      <h2>{policy.title}</h2>
-      <Button variant="outline" loading={saving} onClick={toggleSaved}>
-        {saved ? 'Remove bookmark' : 'Save scholarship'}
-      </Button>
-      {saveError && <p role="alert">{saveError}</p>}
-      <p>{policy.description || policy.summary}</p>
-      {policy.benefitText && <p>{policy.benefitText}</p>}
-      <p>Application window: {describeCode(detail.availability)}{policy.deadline && ` · Deadline ${policy.deadline}`}</p>
-      {policy.provenance === 'DEMO' && <p><strong>Demo policy</strong> · {policy.demoReferenceText}</p>}
-      {policy.sourceUrl && <a href={policy.sourceUrl} target="_blank" rel="noreferrer">{policy.sourceTitle}</a>}
-      <GuidelineFiles documents={detail.documents} />
-      {policy.sourceReviewedAt && (
-        <p>
-          Source reviewed on {policy.sourceReviewedAt}
-          {detail.reviewStale && ' · Review may be outdated — verify against the official guideline.'}
-        </p>
-      )}
-      {policy.documentRequirements?.length > 0 && (
-        <section aria-label="Document requirements">
-          <h3>Document requirements</h3>
-          <ul>{policy.documentRequirements.map((item) => (
-            <li key={item.documentTypeCode}>{item.label} · {item.required ? 'Required' : 'Optional'}</li>
-          ))}</ul>
-        </section>
-      )}
-      {policy.officialApplicationUrl && (
-        <p><a href={policy.officialApplicationUrl} target="_blank" rel="noreferrer">Official application website</a></p>
-      )}
-      <form onSubmit={(event) => { event.preventDefault(); check(detail.versionId, applicationType); }}>
-        <label className="form-label" htmlFor="catalog-application-type">Application type</label>
-        <select className="select" id="catalog-application-type" value={applicationType}
-          onChange={(event) => {
-            setApplicationType(event.target.value);
-            setApplicationError('');
-            clearEvaluation();
-          }}>
-          <option value="">Unspecified</option>
-          <option value="FRESH">Fresh</option>
-          <option value="RENEWAL">Renewal</option>
-        </select>
-        <Button type="submit" loading={isEvaluating}>Check my eligibility</Button>
-        <Button variant="outline" disabled={!applicationType} loading={creatingDraft} onClick={startDraft}>
-          Start application draft
-        </Button>
-        {!applicationType && <p>Select Fresh or Renewal to start a draft.</p>}
-      </form>
-      {applicationError && <p role="alert">{applicationError}</p>}
-      {error && <p role="alert">{error}</p>}
-      {evaluation && (
-        <div aria-live="polite">
-          <h3>{describeCode(evaluation.eligibilityStatus)}</h3>
-          <p>{evaluation.disclaimer}</p>
-          {evaluation.missingProfileFields.length > 0 && (
-            <p>Missing information: {evaluation.missingProfileFields.join(', ')}. <Link to="/profile">Open profile</Link></p>
-          )}
-          {evaluation.manualChecks.length > 0 && (
-            <ul>{evaluation.manualChecks.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>
-          )}
-          <ul><Condition result={evaluation.resultTree} documents={detail.documents} /></ul>
-        </div>
-      )}
-    </section>
-  );
-}
+const hasActiveFilters = (filters) =>
+  Object.entries(filters).some(([key, value]) => key !== 'sort' && value !== '');
 
 export default function PublishedCatalogPage() {
   const [params, setParams] = useSearchParams();
-  const selectedId = params.get('id');
   const q = params.get('q') ?? params.get('search') ?? '';
-  const sort = params.get('sort') ?? '';
   const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
+  const filters = useMemo(() => ({
+    availability: params.get('avail') ?? '',
+    category: params.get('cat') ?? '',
+    level: params.get('lvl') ?? '',
+    providerType: params.get('prov') ?? '',
+    sort: params.get('sort') ?? 'relevance',
+   
+  }), [params]);
 
   const [input, setInput] = useState(q);
+  const [prevQ, setPrevQ] = useState(q);
+  if (prevQ !== q) {
+    setPrevQ(q);
+    setInput(q);
+  }
   const [list, setList] = useState(null);
   const [listError, setListError] = useState('');
-  const [detailState, setDetailState] = useState(null);
-  const [view, setView] = useState(null);
-  const detail = detailState?.id === selectedId ? detailState.detail : null;
-  const detailError = detailState?.id === selectedId ? detailState.error : '';
-
-  useEffect(() => {
-    setInput(q);
-  }, [q]);
+  const [savedIds, setSavedIds] = useState(() => new Set());
+  const [savingId, setSavingId] = useState(null);
+  const restoredRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const apiParams = new URLSearchParams({ q, page: String(page) });
-    if (sort) apiParams.set('sort', sort);
     catalogRequest(`/scholarships?${apiParams}`, { signal: controller.signal })
       .then(setList)
       .catch((error) => { if (!controller.signal.aborted) setListError(error.message); });
     return () => controller.abort();
-  }, [q, sort, page]);
+  }, [q, page]);
 
   useEffect(() => {
-    if (!selectedId) return undefined;
-    const controller = new AbortController();
-    catalogRequest(`/scholarships/${encodeURIComponent(selectedId)}`, { signal: controller.signal })
-      .then((detail) => setDetailState({ id: selectedId, detail }))
-      .catch((error) => {
-        if (!controller.signal.aborted) setDetailState({ id: selectedId, error: error.message });
-      });
-    return () => controller.abort();
-  }, [selectedId]);
+    catalogRequest('/saved?size=50')
+      .then((data) => setSavedIds(new Set((data.items ?? []).map((item) => item.scholarshipId))))
+      .catch(() => {});
+  }, []);
+
+  // Restore scroll position when returning from a detail page; otherwise top on new search/page.
+  useEffect(() => {
+    const saved = sessionStorage.getItem(SCROLL_KEY);
+    if (saved !== null) {
+      sessionStorage.removeItem(SCROLL_KEY);
+      window.scrollTo(0, Number(saved));
+      restoredRef.current = true;
+    }
+    return () => sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+  }, []);
+
+  useEffect(() => {
+    if (!restoredRef.current) window.scrollTo(0, 0);
+    restoredRef.current = false;
+  }, [q, page]);
 
   function updateParams(changes = {}) {
     const next = new URLSearchParams();
     const nextQ = 'q' in changes ? changes.q : q;
-    const nextSort = 'sort' in changes ? changes.sort : sort;
     const nextPage = 'page' in changes ? changes.page : page;
-    const nextId = 'id' in changes ? changes.id : selectedId;
+    const nextFilters = { ...filters, ...(changes.filters ?? {}) };
     if (nextQ) next.set('q', nextQ);
-    if (nextSort) next.set('sort', nextSort);
     if (nextPage > 0) next.set('page', String(nextPage));
-    if (nextId) next.set('id', nextId);
+    if (nextFilters.availability) next.set('avail', nextFilters.availability);
+    if (nextFilters.category) next.set('cat', nextFilters.category);
+    if (nextFilters.level) next.set('lvl', nextFilters.level);
+    if (nextFilters.providerType) next.set('prov', nextFilters.providerType);
+    if (nextFilters.sort && nextFilters.sort !== 'relevance') next.set('sort', nextFilters.sort);
     setParams(next);
   }
 
   function search(newQ) {
     setList(null);
     setListError('');
-    updateParams({ q: newQ.trim(), page: 0, id: undefined });
+    updateParams({ q: newQ.trim(), page: 0 });
   }
 
-  async function check(versionId, applicationType) {
-    const request = { versionId, loading: true };
-    setView(request);
+  async function toggleSave(item) {
+    const wasSaved = savedIds.has(item.id);
+    setSavingId(item.id);
     try {
-      const evaluation = await catalogRequest('/eligibility/evaluate', {
-        method: 'POST',
-        body: { versionId, applicationType: applicationType || null },
+      await catalogRequest(`/saved/${item.id}`, { method: wasSaved ? 'DELETE' : 'PUT' });
+      setSavedIds((current) => {
+        const next = new Set(current);
+        if (wasSaved) next.delete(item.id); else next.add(item.id);
+        return next;
       });
-      setView((current) => current === request ? { versionId, evaluation } : current);
-    } catch (error) {
-      setView((current) => current === request ? { versionId, error: error.message } : current);
+    } catch {
+      // Leave state unchanged; the details page surfaces save errors.
+    } finally {
+      setSavingId(null);
     }
   }
 
-  const currentView = view?.versionId === detail?.versionId ? view : null;
+  const visibleItems = useMemo(
+    () => (list?.items ? applyFilters(list.items, filters) : []),
+    [list, filters],
+  );
+  const filtered = hasActiveFilters(filters);
 
   return (
     <AppShell title="Browse Scholarships">
-      <form className="card space-y-4" onSubmit={(event) => { event.preventDefault(); search(input); }}>
-        <Input name="q" label="Search published scholarships" type="search"
-          value={input} maxLength={200} onChange={(event) => setInput(event.target.value)} />
-        <Button type="submit">Search</Button>
-      </form>
-      {listError && <p role="alert">{listError}</p>}
+      <ScholarshipFilters
+        q={input}
+        onQ={(value) => {
+          setInput(value);
+          if (!value.trim() && q) search('');
+        }}
+        onSearch={() => search(input)}
+        filters={filters}
+        onFilters={(next) => updateParams({ filters: next, page: 0 })}
+      />
+
+      {listError && <p role="alert" className="text-error">{listError}</p>}
       {!list && !listError && <p role="status">Loading scholarships…</p>}
-      {list?.items.length === 0 && <p>No published scholarships match your search.</p>}
-      {list?.items.length > 0 && (
-        <ul className="space-y-4">
-          {list.items.map((item) => (
-            <li key={item.id} className="card">
-              <Button variant="link" onClick={() => updateParams({ id: item.id })}>{item.title}</Button>
-              <p>{item.provider} · {item.academicYear} · {describeCode(item.availability)}</p>
-              {item.provenance === 'DEMO' && <strong>Demo policy</strong>}
-              {item.summary && <p>{item.summary}</p>}
-            </li>
-          ))}
-        </ul>
+
+      {list && list.items.length === 0 && (
+        <div className="card" style={{ textAlign: 'center', padding: 'var(--space-8, 32px)' }}>
+          <p className="text-body" style={{ margin: 0 }}>No published scholarships match “{q}”.</p>
+          {q && <Button variant="outline" onClick={() => search('')}>Clear search</Button>}
+        </div>
       )}
+
+      {list && list.items.length > 0 && visibleItems.length === 0 && (
+        <div className="card" style={{ textAlign: 'center', padding: 'var(--space-8, 32px)' }}>
+          <p className="text-body" style={{ margin: 0 }}>No scholarships on this page match the selected filters.</p>
+          <Button variant="outline" onClick={() => updateParams({ filters: EMPTY_FILTERS, page: 0 })}>Clear filters</Button>
+        </div>
+      )}
+
+      {visibleItems.length > 0 && (
+        <>
+          <p className="text-body-sm text-muted" style={{ margin: 0 }}>
+            {filtered
+              ? `${visibleItems.length} of ${list.items.length} result${list.items.length === 1 ? '' : 's'} on this page match your filters.`
+              : `${list.totalElements} scholarship${list.totalElements === 1 ? '' : 's'} found`}
+            {filtered && ' · Filters apply to the current page of results.'}
+          </p>
+          <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
+            {visibleItems.map((item) => (
+              <ScholarshipCard
+                key={item.id}
+                item={item}
+                saved={savedIds.has(item.id)}
+                saving={savingId === item.id}
+                onToggleSave={() => toggleSave(item)}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
       {list?.totalPages > 1 && (
-        <nav aria-label="Catalog pages">
-          <Button disabled={page === 0} onClick={() => updateParams({ page: page - 1 })}>Previous</Button>
-          <span> Page {page + 1} of {list.totalPages} </span>
-          <Button disabled={page + 1 >= list.totalPages} onClick={() => updateParams({ page: page + 1 })}>Next</Button>
+        <nav aria-label="Catalog pages" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3, 12px)' }}>
+          <Button variant="outline" disabled={page === 0} onClick={() => updateParams({ page: page - 1 })}>Previous</Button>
+          <span className="text-body-sm text-secondary">Page {page + 1} of {list.totalPages}</span>
+          <Button variant="outline" disabled={page + 1 >= list.totalPages} onClick={() => updateParams({ page: page + 1 })}>Next</Button>
         </nav>
       )}
-      {detailError && <p role="alert">{detailError}</p>}
-      {selectedId && !detail && !detailError && <p role="status">Loading scholarship details…</p>}
-      {detail && <ScholarshipPolicy key={detail.versionId} detail={detail} check={check} clearEvaluation={() => setView(null)}
-        isEvaluating={currentView?.loading} evaluation={currentView?.evaluation} error={currentView?.error} />}
     </AppShell>
   );
 }

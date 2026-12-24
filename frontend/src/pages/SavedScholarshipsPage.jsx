@@ -55,7 +55,7 @@ export default function SavedScholarshipsPage() {
           {data.items.map((item) => (
             <li key={item.scholarshipId} className="card">
               <h2>{item.currentVersionId ?
-                <Link to={`/scholarships?id=${item.scholarshipId}`}>{item.title}</Link> : item.title}</h2>
+                <Link to={`/scholarships/${item.scholarshipId}`}>{item.title}</Link> : item.title}</h2>
               <p>{item.provider} · {item.academicYear}</p>
               {item.provenance === 'DEMO' && <p><strong>Demo policy</strong></p>}
               {item.status === 'UPDATED' && <p>A newer policy version is available.</p>}

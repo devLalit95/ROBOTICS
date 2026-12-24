@@ -142,7 +142,7 @@ function ApplicationDetail({ id }) {
         {draft.selfReportedAppliedAt && <p>You reported applying externally on {new Date(draft.selfReportedAppliedAt).toLocaleDateString()}.</p>}
         {guideline.provenance === 'DEMO' && <p><strong>Demo policy</strong></p>}
         {guideline.policyStatus !== 'PUBLISHED' && (
-          <p>This draft uses a historical policy. <Link to={`/scholarships?id=${guideline.scholarshipId}`}>Check for a current version</Link>.</p>
+          <p>This draft uses a historical policy. <Link to={`/scholarships/${guideline.scholarshipId}`}>Check for a current version</Link>.</p>
         )}
         <p>Application window: {readiness.availability.toLowerCase()}{guideline.deadline && ` · Deadline ${guideline.deadline}`}</p>
         <p>Policy eligibility: {readiness.eligibilityStatus.toLowerCase().replaceAll('_', ' ')}</p>
